@@ -1,0 +1,69 @@
+name: Bug report
+description: Report a defect in laravel-mcp-ops.
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please fill in the sections below so the issue can be reproduced and triaged quickly.
+
+        **Security issues:** do NOT open a public issue. Follow the [SECURITY policy](../SECURITY.md) instead.
+
+        **Log lines:** replace personal data, hosts and secrets before you paste any, even where the package would mask them.
+  - type: input
+    id: package-version
+    attributes:
+      label: Package version
+      description: Output of `composer show fkrzski/laravel-mcp-ops` (or commit SHA if installed from source).
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: mcp-version
+    attributes:
+      label: Laravel MCP version
+      description: Output of `composer show laravel/mcp`.
+      placeholder: "1.3.0"
+    validations:
+      required: true
+  - type: input
+    id: php-version
+    attributes:
+      label: PHP version
+      description: Output of `php -v`.
+      placeholder: "8.5.0"
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences describing what's wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: The tool or prompt called and its arguments, the `config/mcp-ops.php` sections involved (sources, masks, limits), and a few log lines in the shape that trips it.
+      render: php
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: The response or error the agent got, and the full exception class, message and stack trace if one was thrown.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional context
+      description: Anything else worth knowing (web server, log rotation, Horizon version, related issues).
