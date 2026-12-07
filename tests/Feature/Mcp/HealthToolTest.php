@@ -23,7 +23,7 @@ beforeEach(function (): void {
 
     /** @var RedisFactory&MockInterface $redis */
     $redis = Mockery::mock(RedisFactory::class);
-    $redis->shouldReceive('connection')->with('default')->andThrow(new RedisException('Connection refused [tcp://redis-secret-host:6379]'));
+    $redis->shouldReceive('connection')->with('default')->andThrow(new RuntimeException('Connection refused [tcp://redis-secret-host:6379]'));
     $redis->shouldReceive('connection')->with('cache')->andReturn($cache);
     // The cache and queue managers reach Redis through the redis binding, which the contract aliases.
     app()->instance('redis', $redis);
@@ -51,7 +51,7 @@ it('tells every part of the application, a failing one with its error alone', fu
             '{"store":"missing","driver":null,"latencyMs":null,"stats":null,"error":"InvalidArgumentException"}',
             '"opcache":{"enabled":',
             '"queues":[{"connection":"sync","queue":"tracking","size":0,"pending":0,"delayed":0,"reserved":0,"oldestPendingSeconds":null,"error":null}',
-            '{"connection":"redis","queue":"syp","size":null,"pending":null,"delayed":null,"reserved":null,"oldestPendingSeconds":null,"error":"RedisException"}',
+            '{"connection":"redis","queue":"syp","size":null,"pending":null,"delayed":null,"reserved":null,"oldestPendingSeconds":null,"error":"RuntimeException"}',
             '{"connection":"missing","queue":"mails","size":null,"pending":null,"delayed":null,"reserved":null,"oldestPendingSeconds":null,"error":"InvalidArgumentException"}',
             'the message is left out, as it can name the hosts and credentials of the config',
         ])

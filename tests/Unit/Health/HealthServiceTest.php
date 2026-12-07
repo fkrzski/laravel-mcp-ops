@@ -466,7 +466,7 @@ it('counts no files of a file store nothing was cached in yet', function (): voi
 it('keeps the other stores when one fails, without the message of its exception', function (): void {
     /** @var FileStore&MockInterface $broken */
     $broken = Mockery::mock(FileStore::class);
-    $broken->shouldReceive('get')->andThrow(new RedisException('Connection refused [tcp://redis.internal:6379]'));
+    $broken->shouldReceive('get')->andThrow(new RuntimeException('Connection refused [tcp://redis.internal:6379]'));
     config(['cache.stores.redis' => ['driver' => 'redis', 'connection' => 'cache']]);
 
     $health = readHealth(cacheStores: ['redis', 'missing', 'array'], cache: cacheWith([
@@ -476,7 +476,7 @@ it('keeps the other stores when one fails, without the message of its exception'
     ]));
 
     expect($health->cache)->toEqual([
-        new CacheStoreHealthDto('redis', driver: 'redis', latencyMs: null, stats: null, error: RedisException::class),
+        new CacheStoreHealthDto('redis', driver: 'redis', latencyMs: null, stats: null, error: RuntimeException::class),
         new CacheStoreHealthDto('missing', driver: null, latencyMs: null, stats: null, error: InvalidArgumentException::class),
         new CacheStoreHealthDto('array', driver: 'array', latencyMs: 0, stats: null, error: null),
     ])->and(json_encode($health, JSON_THROW_ON_ERROR))->not->toContain('redis.internal');
@@ -562,7 +562,7 @@ it('keeps the queue when counting it fails', function (): void {
     /** @var Queue&MockInterface $connection */
     $connection = Mockery::mock(Queue::class);
     $connection->shouldReceive('creationTimeOfOldestPendingJob')->andReturnNull();
-    $connection->shouldReceive('size')->andThrow(new RedisException('Connection refused'));
+    $connection->shouldReceive('size')->andThrow(new RuntimeException('Connection refused'));
 
-    expect(readHealth(queueConnections: ['redis' => $connection], queues: [new MonitoredQueue('redis', 'tracking')])->queues[0]->error)->toBe(RedisException::class);
+    expect(readHealth(queueConnections: ['redis' => $connection], queues: [new MonitoredQueue('redis', 'tracking')])->queues[0]->error)->toBe(RuntimeException::class);
 });

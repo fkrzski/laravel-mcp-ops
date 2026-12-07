@@ -171,7 +171,7 @@ it('warns about no other cache store', function (CacheStoreHealthDto $store): vo
     'another policy' => [redisStoreHealth('redis', 1_000, 'volatile-lru')],
     'memcached' => [new CacheStoreHealthDto('memcached', 'memcached', 0, new ServerStatsDto(1_000, 1_000, null, 0, 0.9, 1, 60, 5), error: null)],
     'a file store' => [new CacheStoreHealthDto('file', 'file', 0, new FileCacheStatsDto(1, 10, incomplete: false), error: null)],
-    'one that failed' => [new CacheStoreHealthDto('redis', 'redis', null, null, RedisException::class)],
+    'one that failed' => [new CacheStoreHealthDto('redis', 'redis', null, null, RuntimeException::class)],
 ]);
 
 it('warns about OPcache full in any environment', function (string $environment): void {

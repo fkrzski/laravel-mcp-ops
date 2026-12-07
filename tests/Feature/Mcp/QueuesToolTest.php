@@ -113,10 +113,10 @@ it('refuses what it cannot read', function (string $error, ?string $view = null,
 
 it('names only the class of the exception when Redis does not answer', function (): void {
     fakeHorizon();
-    $this->mock(MasterSupervisorRepository::class, static fn (MockInterface $mock): mixed => $mock->shouldReceive('all')->andThrow(new RedisException('Connection refused [tcp://redis-secret-host:6379]')));
+    $this->mock(MasterSupervisorRepository::class, static fn (MockInterface $mock): mixed => $mock->shouldReceive('all')->andThrow(new RuntimeException('Connection refused [tcp://redis-secret-host:6379]')));
 
     OpsServer::tool(QueuesTool::class)
-        ->assertHasErrors(['Horizon could not be read from Redis: RedisException.'])
+        ->assertHasErrors(['Horizon could not be read from Redis: RuntimeException.'])
         ->assertDontSee(['redis-secret-host', 'Connection refused']);
 });
 
