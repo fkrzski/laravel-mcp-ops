@@ -87,21 +87,21 @@ function exceptionLogFrames(string $applicationFrame): array
 }
 
 it('groups the errors with the same class and the same first frame outside vendor and the entry files', function (): void {
-    $builder = '/app/app/Services/PlayerStatsBuilder.php(462): GuzzleHttp\Promise\Promise->wait()';
+    $builder = '/app/app/Services/ReportBuilder.php(462): GuzzleHttp\Promise\Promise->wait()';
     $steamError = 'Fkrzski\SteamApiSdk\Exceptions\SteamConnectionException';
     $thrownAt = '/app/vendor/fkrzski/php-steam-api-sdk/src/Exceptions/SteamConnectionException.php:19';
 
     writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [
         exceptionLogRecord('2026-11-05 10:00:00', $steamError, 'GetOwnedGames: Connection timed out after 10002 milliseconds', $thrownAt, exceptionLogFrames($builder)),
         exceptionLogRecord('2026-11-05 10:00:01', $steamError, 'GetUserStatsForGame: Connection timed out after 30003 milliseconds', $thrownAt, exceptionLogFrames($builder)),
-        exceptionLogRecord('2026-11-05 10:00:02', $steamError, 'GetOwnedGames: Connection timed out after 10006 milliseconds', $thrownAt, exceptionLogFrames('/app/app/Services/PlayerStatsBuilder.php(411): App\Services\PlayerStatsBuilder->fetchBothAtOnce()')),
+        exceptionLogRecord('2026-11-05 10:00:02', $steamError, 'GetOwnedGames: Connection timed out after 10006 milliseconds', $thrownAt, exceptionLogFrames('/app/app/Services/ReportBuilder.php(411): App\Services\ReportBuilder->fetchBothAtOnce()')),
         exceptionLogRecord('2026-11-05 10:00:03', 'Fkrzski\SteamApiSdk\Exceptions\SteamApiException', 'GetOwnedGames: Steam API request failed with HTTP 502.', $thrownAt, exceptionLogFrames($builder)),
     ]);
 
     expect(exceptionGroupKeys(groupExceptions($this->laravel)))->toBe([
-        [$steamError, 'app/Services/PlayerStatsBuilder.php:462', 2],
-        ['Fkrzski\SteamApiSdk\Exceptions\SteamApiException', 'app/Services/PlayerStatsBuilder.php:462', 1],
-        [$steamError, 'app/Services/PlayerStatsBuilder.php:411', 1],
+        [$steamError, 'app/Services/ReportBuilder.php:462', 2],
+        ['Fkrzski\SteamApiSdk\Exceptions\SteamApiException', 'app/Services/ReportBuilder.php:462', 1],
+        [$steamError, 'app/Services/ReportBuilder.php:411', 1],
     ]);
 });
 

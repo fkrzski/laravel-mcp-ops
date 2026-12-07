@@ -53,7 +53,7 @@ describe('exception', function (): void {
         $record = writtenMonologRecord(exceptionLogRecord('2026-11-05 10:00:00', 'Fkrzski\\SteamApiSdk\\Exceptions\\SteamConnectionException', 'GetOwnedGames: Connection timed out', '/app/vendor/fkrzski/php-steam-api-sdk/src/Exceptions/SteamConnectionException.php:19', [
             '/app/vendor/fkrzski/php-steam-api-sdk/src/SteamConnector.php(428): Fkrzski\\SteamApiSdk\\Exceptions\\SteamConnectionException::fromFatalRequest(Object(Saloon\\Exceptions\\Request\\FatalRequestException))',
             '[internal function]: GuzzleHttp\\Promise\\Promise->wait()',
-            '/app/app/Services/PlayerStatsBuilder.php(462): GuzzleHttp\\Promise\\Promise->wait()',
+            '/app/app/Services/ReportBuilder.php(462): GuzzleHttp\\Promise\\Promise->wait()',
             "/app/public/frankenphp-worker.php(3): require('...')",
         ], causes: exceptionLogCause('PDOException', 'Column not found', '/app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:406', ['/app/app/Services/FooService.php(10): Illuminate\\Database\\Connection->select()'])));
 
@@ -61,8 +61,8 @@ describe('exception', function (): void {
             class: 'Fkrzski\\SteamApiSdk\\Exceptions\\SteamConnectionException',
             message: 'GetOwnedGames: Connection timed out',
             thrownAt: '/app/vendor/fkrzski/php-steam-api-sdk/src/Exceptions/SteamConnectionException.php:19',
-            frames: ['/app/vendor/fkrzski/php-steam-api-sdk/src/SteamConnector.php:428', '/app/app/Services/PlayerStatsBuilder.php:462', '/app/public/frankenphp-worker.php:3'],
-            location: 'app/Services/PlayerStatsBuilder.php:462',
+            frames: ['/app/vendor/fkrzski/php-steam-api-sdk/src/SteamConnector.php:428', '/app/app/Services/ReportBuilder.php:462', '/app/public/frankenphp-worker.php:3'],
+            location: 'app/Services/ReportBuilder.php:462',
             causes: [new MonologExceptionDto(
                 class: 'PDOException',
                 message: 'Column not found',
