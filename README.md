@@ -6,7 +6,7 @@ Read-only diagnostic tools for a Laravel app, served over [Laravel MCP](https://
 
 - PHP 8.5
 - Laravel 13
-- `laravel/mcp` 1.1
+- `laravel/mcp` 1.2.1
 - `laravel/horizon` 5.50 for the `queues` tool
 
 ## Installation
