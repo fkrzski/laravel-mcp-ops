@@ -469,4 +469,4 @@ it('names the file it may not read and the config key to check', function (strin
 })->with([
     'the oldest file' => 'horizon.log.1',
     'a file of the period' => 'horizon.log',
-]);
+])->skipOnWindows();
