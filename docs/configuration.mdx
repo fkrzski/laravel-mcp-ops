@@ -1,0 +1,148 @@
+---
+title: Configuration
+description: Serving the tools on your MCP server or the ready OpsServer, limiting them to a Gate ability, turning them off, and the log sources and limits.
+---
+
+`php artisan mcp-ops:install` publishes `config/mcp-ops.php`, and leaves one you already have untouched.
+
+## Serving the tools
+
+The package registers no routes. Add the tools, and the [prompts](/laravel-mcp-ops/prompts) that walk
+an agent through them, to an MCP server you already have:
+
+```php title="app/Mcp/Servers/AppServer.php"
+use Fkrzski\LaravelMcpOps\Mcp\Prompts\AfterDeployPrompt;
+use Fkrzski\LaravelMcpOps\Mcp\Prompts\TriagePrompt;
+use Fkrzski\LaravelMcpOps\Mcp\Tools\Health\HealthTool;
+use Fkrzski\LaravelMcpOps\Mcp\Tools\Logs\ExceptionsTool;
+use Fkrzski\LaravelMcpOps\Mcp\Tools\Logs\LogEntriesTool;
+use Fkrzski\LaravelMcpOps\Mcp\Tools\Queues\QueuesTool;
+use Fkrzski\LaravelMcpOps\Mcp\Tools\Requests\RequestsTool;
+use Fkrzski\LaravelMcpOps\Mcp\Tools\Schedule\ScheduleTool;
+use Laravel\Mcp\Server;
+
+class AppServer extends Server
+{
+    protected array $tools = [
+        LogEntriesTool::class,
+        ExceptionsTool::class,
+        ScheduleTool::class,
+        HealthTool::class,
+        QueuesTool::class,
+        RequestsTool::class,
+    ];
+
+    protected array $prompts = [
+        TriagePrompt::class,
+        AfterDeployPrompt::class,
+    ];
+}
+```
+
+Or register the ready `OpsServer`, which holds all of them:
+
+```php title="routes/ai.php"
+use Fkrzski\LaravelMcpOps\Mcp\Servers\OpsServer;
+use Laravel\Mcp\Facades\Mcp;
+
+Mcp::web('/mcp/ops', OpsServer::class)->middleware(['auth:api']);
+```
+
+<Aside type="danger" title="Never without authentication">
+Logs tell a lot about your app and its users. Serve the tools only behind a guard that knows who calls them.
+</Aside>
+
+## Ability
+
+To limit the tools to some of your users, name a Gate ability. A user without it neither sees the tools
+nor calls them:
+
+```php title="config/mcp-ops.php"
+'ability' => 'read-logs',
+```
+
+`null`, the default, leaves access to whatever guards the route of the server.
+
+## Turning tools off
+
+Every tool is on by default. Switch one off to hide it from every user, whatever their ability:
+
+```php title="config/mcp-ops.php"
+'tools' => [
+    'log-entries' => true,
+    'exceptions' => true,
+    'schedule' => true,
+    'health' => true,
+    'queues' => false,
+    'requests' => true,
+],
+```
+
+A tool left out of the list is on, so a tool added by an update shows up on its own: check the list
+after updating the package. A tool also stays hidden while what it reads is missing:
+
+- `log-entries` while every source is in the `access` format,
+- `exceptions` while no source is in the `monolog` format,
+- `schedule` while `schedule.source` is not set,
+- `queues` without Horizon,
+- `requests` while no source is in the `access` format.
+
+## Log sources
+
+Each source is a log file the agent may read, under the name it picks. The agent only ever sends that
+name, never a path:
+
+```php title="config/mcp-ops.php"
+'sources' => [
+    'laravel' => ['format' => 'monolog', 'path' => storage_path('logs/laravel.log'), 'rotation' => 'daily'],
+    'horizon' => ['format' => 'console', 'path' => storage_path('logs/horizon.log'), 'backups' => 5],
+],
+```
+
+| Key | Meaning |
+| --- | --- |
+| `format` | `monolog` for Laravel's log records, which carry a level and a stack trace; `console` for lines of artisan output, such as a process manager writes; `access` for the JSON access log of Caddy or FrankenPHP, which only [`requests`](/laravel-mcp-ops/requests) reads. |
+| `path` | The full path of the log file, in any directory. |
+| `rotation` | `daily` reads the files Laravel's `daily` channel writes next to `path`, such as `laravel-2026-12-07.log` for `laravel.log`. |
+| `backups` | Without daily rotation, how many rotated copies `path.1` to `path.N` are read after `path`. `0` reads `path` alone. |
+
+A tool reads the first source in a format it reads, unless the agent names another. A missing backup or
+day is skipped. A source without any file, and a file the app may not read, come back as errors that
+name the config key to check.
+
+## Limits
+
+How much one answer may hold is set under `limits`, so you can fit it to the context of your agents:
+
+```php title="config/mcp-ops.php"
+'limits' => [
+    'default_entries' => 20,
+    'max_entries' => 50,
+    'page_characters' => 40_000,
+    'scan_bytes' => 128 * 1024 * 1024,
+    'entry_characters' => 8_000,
+    'line_characters' => 2_000,
+    'frame_characters' => 300,
+    'default_groups' => 10,
+    'max_groups' => 30,
+    'default_jobs' => 10,
+    'max_jobs' => 50,
+    'default_routes' => 20,
+    'max_routes' => 100,
+],
+```
+
+| Key | Limits |
+| --- | --- |
+| `default_entries`, `max_entries` | The entries on a page of `log-entries`. |
+| `page_characters` | The text of a page of `log-entries`, of the samples of `exceptions` and of the exceptions of a page of failed jobs. |
+| `scan_bytes` | The log one call reads. A page of `log-entries` stops there, and `exceptions`, `schedule` and `requests` count only as far back as it lets them. |
+| `entry_characters` | One entry with its stack trace. |
+| `line_characters` | One line of an entry, and the message of an `exceptions` group. |
+| `frame_characters` | One stack frame. |
+| `default_groups`, `max_groups` | The groups of `exceptions`. |
+| `default_jobs`, `max_jobs` | The failed jobs on a page of `queues`, and the jobs its metrics list. |
+| `default_routes`, `max_routes` | The groups of `requests`, one per route and method. |
+
+The tools tell the agent the limits you set, in the descriptions of their arguments and the `note` of
+each answer.

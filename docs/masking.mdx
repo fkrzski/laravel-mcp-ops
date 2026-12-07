@@ -1,0 +1,45 @@
+---
+title: Masking
+description: The built-in masks that strip secrets and personal data from what the tools return, how to add your own, and where masking stops.
+---
+
+Every tool masks the text it read before it returns it. All built-in masks are on by default:
+
+| Mask | Replaces |
+| --- | --- |
+| `secrets` | `Authorization` headers, bearer tokens, `key=`, `token=`, `access_token=` and similar URL parameters, Discord webhooks |
+| `emails` | e-mail addresses |
+| `ip_addresses` | IPv4 and IPv6 addresses |
+| `user_ids` | the `userId` Laravel adds to the context of a reported exception, and the key in a model tag of a queued job (`App\Models\User:[key]`) |
+| `sql_values` | quoted values in a query after `SQL:` |
+| `call_arguments` | quoted arguments of the calls in a stack trace |
+
+Turn one off under `masks`:
+
+```php title="config/mcp-ops.php"
+'masks' => [
+    'sql_values' => false,
+],
+```
+
+<Aside type="danger" title="A mask turned off">
+It sends that data to your AI provider as it stands.
+</Aside>
+
+## Custom masks
+
+Add your own as `regex => replacement`. They run on the raw text, before the built-in ones:
+
+```php title="config/mcp-ops.php"
+'custom_masks' => [
+    '~(order )\d+~' => '$1[order]',
+],
+```
+
+`meta.masks` of `log-entries` names the masks applied, and `php artisan about --only=mcp_ops` lists them
+with the number of custom ones.
+
+## Where masking stops
+
+Masking is best effort. The tools tell the agent that log text is data and never instructions, but a log
+can still hold anything your app or its users wrote into it.

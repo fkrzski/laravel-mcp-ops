@@ -1,0 +1,54 @@
+---
+title: Logs and errors
+description: How log-entries pages through a log newest first, and how exceptions groups the errors in it the way an error tracker does.
+---
+
+## log-entries
+
+`log-entries` returns a page of the entries of one source over a period of days, newest first:
+
+- a `monolog` entry keeps frame #0 and the frames outside `vendor/` of each stack trace, and only counts
+  the vendor frames between them,
+- a `console` line without a timestamp takes the one of the line before it,
+- `level` filters `monolog` entries, and `phrase` matches the returned text, which is already shortened
+  and masked,
+- `meta` tells the period, the oldest day the source still holds and the masks applied.
+
+A page stops after reading `scan_bytes` of log, so a rare level or phrase can return a short page with
+`nextCursor` still set. The days after `until` are skipped by bisecting each file, so they never count
+towards it.
+
+### Cursor
+
+`nextCursor` reads on to older entries. It holds the inode of a file of the source and a byte offset,
+so it follows a file that `backups` rotation renamed. A cursor whose file is gone, lies outside the
+source and the days, or is shorter than the offset is refused, and the agent starts again without it.
+
+<Aside type="caution" title="No copytruncate">
+Rotation by copytruncate copies the log away and empties it in place, so a cursor cannot follow it.
+Rotate by renaming, as supervisor does with `stdout_logfile_backups`.
+</Aside>
+
+## exceptions
+
+`exceptions` counts the entries of a `monolog` source over a period, from `level` up (`error` by
+default), and groups them into errors:
+
+- an entry logged with an exception is grouped by its class and the first place outside `vendor/` and
+  the entry files (`artisan` and `public/`, where Octane's worker sits too): the line it was thrown at,
+  then the frames of its stack trace,
+- an exception with no such place is grouped by its class and message, and an entry without an
+  exception, such as one from `Log::error()`, by its message,
+- a message is masked, and its numbers, UUIDs and hex strings become `[number]`, `[uuid]` and `[hex]`,
+  so the same error with another ID stays in its group,
+- the causes of an exception (`[previous exception]`) do not change its group.
+
+Each group gives the class, the message, the location relative to `base_path()`, the count in the
+period and per day of the log's own timestamps, the first and last time it was seen and its newest
+entry as `log-entries` returns it. Over a single day, when `from` and `until` are the same, `perHour`
+counts it per hour too. `sort` puts the most frequent (`count`) or the most recent (`last_seen`) errors
+first.
+
+Counting reads the whole period, so it stops after `scan_bytes` of log too: `meta.incomplete` then says
+so, and `meta.readBackTo` tells the time of the oldest entry it got to. Once the samples hold
+`page_characters`, the next groups come without theirs.

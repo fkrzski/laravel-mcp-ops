@@ -1,0 +1,168 @@
+---
+title: API reference
+description: Every tool and prompt with its arguments and defaults, OpsServer, the install command and about section, and the errors the tools return.
+---
+
+The defaults and maximums below are those of the published config: the ones named after a key come from
+[`limits`](/laravel-mcp-ops/configuration#limits). Dates are `Y-m-d`, and a period runs from `from` to
+`until`, both counted whole. `source` takes the name of a source in a format the tool reads, and defaults
+to the first of them.
+
+## Tools
+
+| Tool | Class | Shows up while |
+| --- | --- | --- |
+| [`exceptions`](#exceptions) | `Mcp\Tools\Logs\ExceptionsTool` | a source is in the `monolog` format |
+| [`health`](#health) | `Mcp\Tools\Health\HealthTool` | always |
+| [`log-entries`](#log-entries) | `Mcp\Tools\Logs\LogEntriesTool` | a source is in the `monolog` or `console` format |
+| [`queues`](#queues) | `Mcp\Tools\Queues\QueuesTool` | Horizon is installed |
+| [`requests`](#requests) | `Mcp\Tools\Requests\RequestsTool` | a source is in the `access` format |
+| [`schedule`](#schedule) | `Mcp\Tools\Schedule\ScheduleTool` | `schedule.source` is set |
+
+Every class sits under `Fkrzski\LaravelMcpOps`. On top of the last column, a tool needs to be switched on
+under `tools` and the user to have the `ability`, when one is set. Every tool is annotated read-only and
+idempotent.
+
+### exceptions
+
+Groups the errors of a `monolog` source over a period — see [Logs and errors](/laravel-mcp-ops/logs#exceptions).
+
+| Argument | Type | Default |
+| --- | --- | --- |
+| `source` | a `monolog` source | the first one |
+| `from` | `Y-m-d` | `until` |
+| `until` | `Y-m-d` | today |
+| `level` | `debug` to `emergency` | `error` |
+| `sort` | `count` or `last_seen` | `count` |
+| `limit` | 1 to `max_groups` (30) | `default_groups` (10) |
+
+### health
+
+Takes no arguments — see [Health](/laravel-mcp-ops/health).
+
+### log-entries
+
+Returns a page of the entries of a `monolog` or `console` source, newest first — see
+[Logs and errors](/laravel-mcp-ops/logs#log-entries).
+
+| Argument | Type | Default |
+| --- | --- | --- |
+| `source` | a `monolog` or `console` source | the first one |
+| `from` | `Y-m-d` | `until` |
+| `until` | `Y-m-d` | today |
+| `level` | `debug` to `emergency`, `monolog` sources only | none |
+| `phrase` | text, case-insensitive | none |
+| `limit` | 1 to `max_entries` (50) | `default_entries` (20) |
+| `cursor` | `nextCursor` of the previous page | none |
+
+### queues
+
+Reads Horizon — see [Queues](/laravel-mcp-ops/queues).
+
+| Argument | Type | Default |
+| --- | --- | --- |
+| `view` | `status`, `failed` or `metrics` | `status` |
+| `limit` | 1 to `max_jobs` (50) | `default_jobs` (10) |
+| `cursor` | `nextCursor` of the previous page, `failed` only | none |
+
+### requests
+
+Groups an `access` source by route — see [Requests](/laravel-mcp-ops/requests).
+
+| Argument | Type | Default |
+| --- | --- | --- |
+| `source` | an `access` source | the first one |
+| `from` | `Y-m-d` | `until` |
+| `until` | `Y-m-d` | today |
+| `sort` | `p95`, `count` or `errors` | `p95` |
+| `limit` | 1 to `max_routes` (100) | `default_routes` (20) |
+
+### schedule
+
+Takes no arguments — see [Scheduled tasks](/laravel-mcp-ops/schedule).
+
+## Prompts
+
+A prompt shows up while the user sees `health` or `exceptions` — see [Prompts](/laravel-mcp-ops/prompts).
+
+### after-deploy
+
+```text frame="none"
+Fkrzski\LaravelMcpOps\Mcp\Prompts\AfterDeployPrompt
+```
+
+| Argument | Type | Default |
+| --- | --- | --- |
+| `since` | `Y-m-d H:i`, in the time zone of the logs | required |
+
+### triage
+
+```text frame="none"
+Fkrzski\LaravelMcpOps\Mcp\Prompts\TriagePrompt
+```
+
+| Argument | Type | Default |
+| --- | --- | --- |
+| `day` | `Y-m-d` | today |
+
+## OpsServer
+
+```text frame="none"
+Fkrzski\LaravelMcpOps\Mcp\Servers\OpsServer
+```
+
+An MCP server named `Ops` with all six tools and both prompts, and instructions that tell the agent what
+each tool is for and where to start. It registers no route — see
+[Serving the tools](/laravel-mcp-ops/configuration#serving-the-tools).
+
+## Artisan
+
+### mcp-ops:install
+
+```bash
+php artisan mcp-ops:install
+```
+
+Publishes `config/mcp-ops.php`, and leaves one you already have untouched.
+
+### about
+
+```text frame="terminal" title="php artisan about --only=mcp_ops"
+  Mcp Ops ....................................................................................
+  Ability ............................................................................... none
+  Log sources ......................... laravel (monolog, daily), horizon (console, 5 backups)
+  Masks ........ secrets, emails, ip_addresses, user_ids, sql_values, call_arguments, 1 custom
+  Schedule source ....................................................................... none
+  Tools .................... log-entries, exceptions, schedule, health, queues (off), requests
+```
+
+`none` stands for an ability, a schedule source or masks that are not set, and `(off)` for a tool
+switched off under `tools`.
+
+## Errors
+
+A tool returns these as an error the agent reads, and goes on answering the next call:
+
+| Error | Cause |
+| --- | --- |
+| `No log file of {name} exists yet. Check mcp-ops.sources.{name}.path.` | The source holds no file. |
+| `The application may not read {file} of {name}. Check the file permissions or mcp-ops.sources.{name}.path.` | A file of the source is unreadable. |
+| `The period cannot start after it ends.` | `from` is after `until`. |
+| `{name} lines carry no level. Filter them with phrase instead, e.g. FAIL.` | `level` with a `console` source. |
+| `The cursor is not a nextCursor of this tool. Start again without it.` | A malformed `cursor`. |
+| `The cursor points at a file outside this source and these days, or one rotated away since. Start again without it.` | The file of the cursor is gone or outside the request. |
+| `The file the cursor points at is shorter than when the cursor was made. Start again without it.` | The file was truncated. |
+| `mcp-ops.schedule.source must name a source of mcp-ops.sources in the console format, which holds the output of schedule:run.` | `schedule.source` names no `console` source. |
+| `Horizon could not be read from Redis: {class}. The message is left out, as it can name the hosts and credentials of the config.` | Horizon's Redis does not answer. |
+
+A source that does not fit the config shape throws `InvalidLogConfigException` once a tool is built,
+naming the key to fix:
+
+| Message | Cause |
+| --- | --- |
+| `mcp-ops.sources needs at least one log source.` | `sources` is empty. |
+| `mcp-ops.sources.{name} must be an array with a format and a path.` | A source is not an array. |
+| `mcp-ops.sources.{name}.format must be monolog, console or access.` | A missing or unknown `format`. |
+| `mcp-ops.sources.{name}.path must be the full path of a log file.` | A missing or empty `path`. |
+| `mcp-ops.sources.{name}.rotation must be daily or left out.` | An unknown `rotation`. |
+| `mcp-ops.sources.{name}.backups must be a whole number from 0 up.` | A negative or non-integer `backups`. |

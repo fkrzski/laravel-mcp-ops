@@ -1,0 +1,12 @@
+{
+  "pages": [
+    "configuration",
+    "logs",
+    "schedule",
+    "health",
+    "queues",
+    "requests",
+    "prompts",
+    "masking"
+  ]
+}

@@ -1,0 +1,56 @@
+---
+title: Scheduled tasks
+description: How schedule lists the tasks of your scheduler and reads from the log of schedule:run whether each one ran on time, failed or was never seen.
+---
+
+`schedule` lists the tasks of your scheduler, as `schedule:list` does, and tells for each one when it
+last ran. It reads that from the lines `schedule:run` writes for every task it starts, so point it at
+the `console` source that holds them, such as the log a process manager writes for `schedule:work`:
+
+```php title="config/mcp-ops.php"
+'sources' => [
+    // ...
+    'cron' => ['format' => 'console', 'path' => storage_path('logs/cron.log'), 'backups' => 5],
+],
+
+'schedule' => [
+    'source' => 'cron',
+    'tolerance_minutes' => 5,
+],
+```
+
+The tool stays hidden while `schedule.source` is `null`. A name that is not a `console` source comes back
+as an error that names `mcp-ops.schedule.source`.
+
+## Tasks
+
+Each task comes with its description and command, its cron expression and timezone, its next run and
+whether it runs `withoutOverlapping`, `onOneServer` or in the background, and its last run: when it
+started, `done` or `fail`, and how long it took. Its status is:
+
+- `on_time` when the log holds a run since the task was last due more than `tolerance_minutes` ago,
+- `late` when it does not,
+- `never_seen` when the log holds no run of the task at all.
+
+A command is matched by its command line, and a callback or a job by its description, so give each
+callback a name. The `when()` and `skip()` conditions of a task are never called, as they are code of
+your app, so a task with any is `filtered` and never late, and neither is a task limited to other
+`environments`.
+
+When `schedule:work` starts the next `schedule:run` while a task still runs, the end of that task lands
+on a line of its own. It counts for the run whose start and run time add up to where it lies, and an end
+that fits several runs counts only for the one that adds up closest to the line above it.
+
+Reading the log stops once every task was found, or after `scan_bytes`: `meta.incomplete` then says so.
+
+## Loading the tasks
+
+The tasks are loaded in the process of the request, without running a command, from the command route
+files of your console kernel (`routes/console.php`), its `schedule()` method and the packages that hook
+into the `Schedule`. The load runs once per process, so an Octane worker does it once, and it leaves the
+`Schedule` of your app and the console kernel as they were.
+
+<Aside type="caution" title="Tasks from bootstrap/app.php">
+Tasks added with `withSchedule()` in `bootstrap/app.php` are only added in the console. Define them in
+`routes/console.php` for the tool to see them over HTTP.
+</Aside>

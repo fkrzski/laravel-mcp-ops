@@ -1,0 +1,77 @@
+---
+title: laravel-mcp-ops
+description: Read-only MCP tools that let an AI agent read the logs, errors, scheduled tasks, health, queues and requests of a Laravel app, masked.
+repository: https://github.com/fkrzski/laravel-mcp-ops
+packagist: fkrzski/laravel-mcp-ops
+status: stable
+---
+
+Read-only diagnostic tools for a Laravel app, served over [Laravel MCP](https://github.com/laravel/mcp):
+an AI agent reads your logs and the errors in them, your scheduled tasks, the health of the app, its
+Horizon queues and the requests your web server answered, with secrets and personal data masked
+before the text leaves your server. It powers the production diagnostics of
+[Dead by Stats](https://deadbystats.eu).
+
+## Why laravel-mcp-ops
+
+- **Six tools** — `log-entries`, `exceptions`, `schedule`, `health`, `queues` and `requests`, each
+  hidden until what it reads exists in your app.
+- **Read-only** — no tool writes a file, retries a job, clears a cache or starts a process.
+- **Masked before it leaves** — secrets, e-mail and IP addresses, user IDs, SQL values and call
+  arguments, plus [masks of your own](/laravel-mcp-ops/masking).
+- **An error tracker from your log** — [`exceptions`](/laravel-mcp-ops/logs#exceptions) groups errors
+  by class and the first place they passed through outside `vendor/`, per day and per hour.
+- **Any log file** — [sources](/laravel-mcp-ops/configuration#log-sources) by name with a full path
+  and daily or numbered rotation. The agent only ever sends the name.
+- **Sized for a context window** — pages, groups and the bytes a call may read are
+  [limits](/laravel-mcp-ops/configuration#limits) you fit to your agents.
+- **Prompts** — [`triage` and `after-deploy`](/laravel-mcp-ops/prompts) walk an agent through the tools
+  in order.
+- **Your auth** — add the tools to an MCP server you already have or serve the ready `OpsServer`, and
+  limit them to a Gate ability.
+
+## Requirements
+
+- PHP 8.5+
+- Laravel 13+
+- `laravel/mcp` 1.2.1+
+- `laravel/horizon` 5.50+ for the `queues` tool
+
+## Installation
+
+<Steps>
+
+1. Pull the package in — the service provider is auto-discovered:
+
+   ```bash
+   composer require fkrzski/laravel-mcp-ops
+   ```
+
+2. Publish `config/mcp-ops.php` and set the [log sources](/laravel-mcp-ops/configuration#log-sources)
+   the tools may read in it:
+
+   ```bash
+   php artisan mcp-ops:install
+   ```
+
+3. Check what the package sees:
+
+   ```bash
+   php artisan about --only=mcp_ops
+   ```
+
+</Steps>
+
+## Quickstart
+
+Serve the ready `OpsServer` behind your own authentication:
+
+```php title="routes/ai.php"
+use Fkrzski\LaravelMcpOps\Mcp\Servers\OpsServer;
+use Laravel\Mcp\Facades\Mcp;
+
+Mcp::web('/mcp/ops', OpsServer::class)->middleware(['auth:api']);
+```
+
+An agent connected to it sees every tool whose source your app has, and the instructions of the server
+tell it where to start.

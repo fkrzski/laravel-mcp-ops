@@ -1,0 +1,83 @@
+---
+title: Health
+description: What health reads about the app, its disk, cache stores, OPcache and queues in one answer, and the warnings it raises about them.
+---
+
+`health` takes no arguments and tells in one answer:
+
+- **application** — the environment, the release you set, debug and maintenance mode, the Laravel and
+  PHP versions and whether the config, routes, events and views are cached, as `artisan about` tells them,
+- **disk** — the free and total space of the filesystem `storage_path()` sits on, and how many files each
+  log source holds and what they take,
+- **cache** — for each store you list, of any driver, how long reading a key no app stores took, straight
+  from the store, so nothing is written and no cache event fires, and what its backend tells about itself:
+  `INFO` of the server of a `redis` store (used and maximum memory, its eviction policy, evicted keys, the
+  hit ratio of key lookups, clients, uptime and the keys in the database of its connection), the stats of
+  the servers of a `memcached` one and the files in the directory of a `file` one,
+- **opcache** — whether it runs, its memory, hit rate and cached scripts, whether it is full and whether
+  it checks the files of cached scripts for changes,
+- **queues** — the pending, delayed and reserved jobs of each queue you list, and how long the oldest
+  pending one has waited.
+
+List what the tool reads under `health`:
+
+```php title="config/mcp-ops.php"
+'health' => [
+    'cache_stores' => ['redis', 'file'],
+    // As queue:monitor takes them: connection:queue, or a queue alone on the default connection.
+    'queues' => ['redis:default', 'redis:mails'],
+    'cache_files' => 100_000,
+    // Any string your deploy sets, or null: the package does not guess it from git or files.
+    'release' => env('APP_VERSION'),
+    // Warn below this share of the disk free, 0 never warns.
+    'disk_free_percent' => 10,
+    'queue_wait_seconds' => 600,
+],
+```
+
+## Warnings
+
+`warnings` lists what needs attention, each naming a store, a queue or a driver at most:
+
+- in production: debug mode on, an `APP_URL` without `https`, and a default queue connection of the
+  `sync` driver, mailer of the `log` or `array` transport or cache store of the `array` driver, whatever
+  its name,
+- less free space on the disk than `disk_free_percent`,
+- a store whose Redis server has a memory limit and the `noeviction` policy, as its writes fail once it
+  is full,
+- OPcache full, or in production checking the files of cached scripts for changes
+  (`opcache.validate_timestamps`),
+- a queue whose oldest pending job has waited longer than `queue_wait_seconds`.
+
+The `note` of the answer tells both thresholds.
+
+## Errors
+
+Every part is read on its own, so a Redis server that is down or a queue connection that is not
+configured gives an `error` in its own entry while the rest answers as usual. The error names the class
+of the exception alone, as its message can carry the hosts and credentials of your config. The tool never
+sends a value of your config or `.env` beyond the environment, the release, the debug flag, the driver of
+each cache store you list and the driver a warning names.
+
+## Reading the answer
+
+- Debug and OPcache describe the PHP process that answered the call, such as a worker of your web server,
+  which `meta.process` names. The scheduler and the queue workers run in the CLI, which has an OPcache of
+  its own.
+- `meta.processStartedAt` tells when the package booted in that process: once per worker under Octane,
+  which also restarts a worker after `--max-requests` (500 by default), and on every request under
+  PHP-FPM. It is no deploy time, but the release in `application.release` was deployed no later than then.
+- `application.release` is masked like log text, and an empty one, as `env()` reads a variable left empty
+  in `.env`, is `null`.
+- Stores on one Redis server share every number but `keys`, so a Redis that only runs your queues shows
+  its memory through any store on the same server. On a server of its own, its queues tell only whether
+  it answers.
+- A `memcached` store hides a server that is down from the read, so its `stats` are `null` then instead
+  of an error.
+- A store or a queue on the `database` driver is read with a query.
+- Counting the files of a `file` store stops at `cache_files`, and `incomplete` then says so.
+
+<Aside type="caution" title="A cached config">
+A cached config holds what `env()` read when `config:cache` ran. Set `APP_VERSION` before that, such as in
+the `.env` of your image, not only on the container that starts from it.
+</Aside>

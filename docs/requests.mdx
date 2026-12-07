@@ -1,0 +1,50 @@
+---
+title: Requests
+description: How requests groups the access log of Caddy or FrankenPHP by route, with statuses, p50, p95 and slowest times and response sizes.
+---
+
+`requests` counts the requests your web server answered over a period, from its access log, the way the
+routes view of a monitoring tool does. Point a source in the `access` format at the log Caddy or
+FrankenPHP writes. `octane:frankenphp` writes it to its output only with `--log-level`, so let your
+process manager keep that output in a file:
+
+```php title="config/mcp-ops.php"
+'sources' => [
+    // ...
+    // octane:frankenphp --log-level=INFO, its output kept by supervisor in server.log with 5 backups.
+    'server' => ['format' => 'access', 'path' => storage_path('logs/server.log'), 'backups' => 5],
+],
+```
+
+## Reading the log
+
+- Only the `handled request` entries of Caddy's access logger (`http.log.access` and the loggers under
+  it) count. The other lines of the server in the same file are skipped.
+- Each entry gives its `ts`, `request.method`, `request.uri` without its query string, `status`,
+  `duration` and `size`, as Caddy's JSON encoder writes them by default, with `ts` and `duration` in
+  seconds and `size` in bytes of the response body. An entry without `size` counts in everything but the
+  sizes.
+- The router of your app matches each method and path, once per pair in a call, without binding the
+  route it finds. A route limited to a domain or to HTTPS never matches, as the host and the scheme are
+  not read.
+- The requests no route takes come in two groups: `below_400`, mostly the files of `public/` the server
+  answers without PHP, and `from_400`, mostly the 404 and 405 of paths scanners probe, so neither hides
+  the other.
+
+## Groups
+
+Each group gives its method, the URI and name of its route, the requests by `2xx`, `3xx`, `4xx` and
+`5xx`, and the p50, p95 and slowest time of all its requests read, in milliseconds:
+
+- `errorStatuses` counts the ones from 400 by their exact status, so a 500 stands apart from a 502 or 504,
+- `p50Bytes` and `maxBytes` give the p50 and largest response size, `null` when no entry of the group
+  gives a `size`,
+- `sort` puts the slowest (`p95`), the busiest (`count`) or the most failing (`errors`, the 5xx) first.
+
+Counting reads the whole period, so it stops after `scan_bytes` of log, and `meta.incomplete` and
+`meta.readBackTo` then tell how far back it got.
+
+<Aside title="Nothing about the client">
+The address, the headers and the query string of a request never leave your server, not even in an
+error. `log-entries` does not read an access log either, as its lines hold them.
+</Aside>

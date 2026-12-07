@@ -1,0 +1,38 @@
+---
+title: Queues
+description: How queues reads the state of Horizon, its failed jobs and its metrics from Redis without ever changing them or sending a job's arguments.
+---
+
+`queues` reads the state of [Horizon](https://laravel.com/docs/horizon) from its Redis, through the
+repositories Horizon reads its dashboard with and the heartbeats its master supervisors leave there. It
+never changes it: it retries no job and clears nothing. The tool shows up once Horizon is installed, as
+its service provider binds those repositories, so the rest of the package works without it.
+
+## Views
+
+`view` picks what it reads:
+
+- `status` — whether Horizon is `running`, `paused` or `inactive`, each master supervisor with its
+  supervisors, worker processes and the seconds since its last heartbeat, and for each queue the jobs
+  ready to run, how long Horizon expects to clear it and the processes that work it. With no master
+  running, `lastHeartbeatAt` tells when the last one stopped. `failedJobs` counts the jobs that failed
+  recently.
+- `failed` — the failed jobs, newest first, with their name, connection, queue, time, tags and exception,
+  a page at a time: pass `nextCursor` back as `cursor` for older ones.
+- `metrics` — the throughput and average runtime of each queue and of the busiest jobs since the last
+  snapshot, and the snapshots `horizon:snapshot` stored, if the application schedules it.
+
+`limit` holds `default_jobs` failed jobs or jobs of the metrics by default, up to `max_jobs`, and a page
+of failed jobs stops early once its exceptions hold `page_characters`. `meta.retention` tells how far
+back Horizon keeps the failed jobs and the snapshots, from `horizon.trim` and
+`horizon.metrics.trim_snapshots`.
+
+## Failed jobs
+
+A failed job never comes with its arguments (`payload.data`), as they carry the data of the people it
+ran for. Its exception is masked and cut short as a `monolog` entry of `log-entries`, and its name and
+tags are masked. Horizon tags a job with every model it carries, such as `App\Models\User:42`, so the key
+of a model tag becomes `[key]` under the `user_ids` mask.
+
+A Redis that does not answer gives an error naming the class of its exception alone, as its message can
+name the hosts and credentials of your config.
