@@ -31,6 +31,9 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)->in('Unit', 'Feature');
 
+// Arch tests run no package code, so the mutation run leaves them out: they kill no mutant and can outlast its time limit.
+pest()->group('arch')->in('Arch');
+
 pest()->tia()
     ->locally()
     ->defaultBranch('master')
