@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-07
+
 ### Added
 
 - `log-entries` (`LogEntriesTool`) pages through the `monolog` and `console` log sources newest first, by period, level and phrase, with stack traces cut to the app's own frames. A `nextCursor` picks up where a page stopped.
@@ -22,4 +24,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mcp-ops.ability` limits the tools to a Gate ability, `mcp-ops.tools` turns single tools off and `mcp-ops.limits` caps the size of every answer.
 - `mcp-ops:install` publishes `config/mcp-ops.php`, and `php artisan about` shows what the package sees in an `Mcp Ops` section.
 
-[Unreleased]: https://github.com/fkrzski/laravel-mcp-ops/commits/master
+[Unreleased]: https://github.com/fkrzski/laravel-mcp-ops/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/fkrzski/laravel-mcp-ops/releases/tag/0.1.0
