@@ -110,6 +110,18 @@ describe('exception', function (): void {
         expect(monologRecordService()->exception($record)?->location)->toBe('/app-old/Foo.php:3');
     });
 
+    it('reads the places of a trace written on Windows as paths with slashes', function (): void {
+        $record = writtenMonologRecord(exceptionLogRecord('2026-11-05 10:00:00', 'RuntimeException', 'Report failed', 'C:\app\vendor\guzzlehttp\promises\src\Promise.php:251', [
+            'C:\app\app\Services\ReportBuilder.php(462): GuzzleHttp\Promise\Promise->wait()',
+            "C:\\app\\public\\index.php(17): require('...')",
+        ]));
+
+        expect(monologRecordService(basePath: 'C:\app')->exception($record))
+            ->thrownAt->toBe('C:/app/vendor/guzzlehttp/promises/src/Promise.php:251')
+            ->frames->toBe(['C:/app/app/Services/ReportBuilder.php:462', 'C:/app/public/index.php:17'])
+            ->location->toBe('app/Services/ReportBuilder.php:462');
+    });
+
     it('leaves out a cause it cannot read', function (): void {
         $record = writtenMonologRecord(exceptionLogRecord('2026-11-05 10:00:00', 'RuntimeException', 'Sync failed', '/app/app/Foo.php:12', causes: "\n[previous exception] [object] (App\\Foo\n".exceptionLogCause('PDOException', 'Column not found', '/app/app/Bar.php:3')));
 
@@ -163,6 +175,18 @@ describe('shorten', function (): void {
             '#0 /app/app/Jobs/FooJob.php(12): App\\Jobs\\FooJob->handle()',
             '… 1 vendor frame',
         ]);
+    });
+
+    it('cuts the vendor frames of a trace written on Windows', function (): void {
+        $record = writtenMonologRecord(exceptionLogRecord('2026-11-05 10:00:00', 'RuntimeException', 'Report failed', 'C:\app\app\Services\ReportBuilder.php:12', [
+            'C:\app\vendor\laravel\framework\src\Illuminate\Container\BoundMethod.php(36): App\Services\ReportBuilder->run()',
+            'C:\app\vendor\laravel\framework\src\Illuminate\Container\Util.php(43): Vendor\Container\Invoker::{closure}()',
+            'C:\app\app\Http\Controllers\ReportController.php(15): Vendor\Container\Util::unwrapIfClosure()',
+        ]));
+
+        expect(monologRecordService(basePath: 'C:\app')->shorten($record)->text)
+            ->toContain('BoundMethod.php(36)', "… 1 vendor frame\n", 'ReportController.php(15)')
+            ->not->toContain('Util.php(43)');
     });
 
     it('cuts a stack frame at the configured length', function (): void {

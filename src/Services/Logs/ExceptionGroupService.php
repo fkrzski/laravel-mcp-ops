@@ -153,7 +153,7 @@ final readonly class ExceptionGroupService
     private function summary(string $message): string
     {
         $summary = Str::of($this->logRedactionService->redact($message))
-            ->replaceMatches('~(?<![\w./-])'.preg_quote($this->basePath.'/', '~').'~', '');
+            ->replaceMatches('~(?<![\w./\\\\-])'.preg_quote($this->basePath, '~').'[\\\\/]~', '');
 
         foreach (self::MARKERS as $pattern => $marker) {
             $summary = $summary->replaceMatches($pattern, $marker);

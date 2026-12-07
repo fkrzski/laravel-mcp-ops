@@ -95,11 +95,11 @@ function logLimits(?int $pageCharacters = null, ?int $scanBytes = null, ?int $en
 }
 
 /**
- * The monolog record module of an application in /app, with every mask on unless the test hands its own.
+ * The monolog record module of an application in /app unless the test moves it, with every mask on unless the test hands its own.
  */
-function monologRecordService(?LogLimits $limits = null, ?LogRedactionService $redaction = null): MonologRecordService
+function monologRecordService(?LogLimits $limits = null, ?LogRedactionService $redaction = null, string $basePath = '/app'): MonologRecordService
 {
-    return new MonologRecordService($redaction ?? new LogRedactionService(MaskEnum::cases(), []), $limits ?? logLimits(), '/app');
+    return new MonologRecordService($redaction ?? new LogRedactionService(MaskEnum::cases(), []), $limits ?? logLimits(), $basePath);
 }
 
 /**

@@ -46,12 +46,13 @@ function groupExceptions(
     int $limit = 10,
     ?LogLimits $limits = null,
     ?LogRedactionService $redaction = null,
+    string $basePath = '/app',
 ): ExceptionGroupsDto {
     $limits ??= logLimits();
     $redaction ??= new LogRedactionService(MaskEnum::cases(), []);
     $reader = new LogReaderService($limits, monologRecordService($limits));
 
-    return new ExceptionGroupService($reader, monologRecordService($limits, $redaction), $redaction, $limits, '/app')->groups(new ExceptionQueryDto(
+    return new ExceptionGroupService($reader, monologRecordService($limits, $redaction, $basePath), $redaction, $limits, $basePath)->groups(new ExceptionQueryDto(
         source: $source,
         period: LogPeriod::fromInput($from, $until ?? $from),
         minimumLevel: $minimumLevel,
@@ -195,6 +196,16 @@ it('makes the paths in a message relative to the application', function (): void
     ]);
 
     expect(groupExceptions($this->laravel)->groups[0]->message)->toBe('Undefined variable (View: resources/views/home.blade.php) left by /app-old/home.php at https://example.com/app/home');
+});
+
+it('makes the Windows paths in a message and its location relative to the application', function (): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [
+        exceptionLogRecord('2026-11-05 10:00:00', ViewException::class, 'Undefined variable (View: C:\app\resources\views\home.blade.php) left by C:\app-old\home.php or C:\app/resources/views/old.blade.php', 'C:\app\storage\framework\views\home.php:3'),
+    ]);
+
+    expect(groupExceptions($this->laravel, basePath: 'C:\app')->groups[0])
+        ->message->toBe('Undefined variable (View: resources\views\home.blade.php) left by C:\app-old\home.php or resources/views/old.blade.php')
+        ->location->toBe('storage/framework/views/home.php:3');
 });
 
 it('masks the class, the location, the message and the sample', function (): void {

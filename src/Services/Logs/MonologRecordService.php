@@ -113,12 +113,12 @@ final readonly class MonologRecordService
             return null;
         }
 
-        $thrownAt = $thrown[3].':'.$thrown[4];
+        $thrownAt = $this->path($thrown[3]).':'.$thrown[4];
         $frames = [];
 
         foreach (explode("\n", Str::after($exception, "\n[stacktrace]\n")) as $line) {
             if (preg_match(self::FRAME, $line, $frame, PREG_UNMATCHED_AS_NULL) === 1 && $frame['file'] !== null) {
-                $frames[] = $frame['file'].':'.$frame['line'];
+                $frames[] = $this->path($frame['file']).':'.$frame['line'];
             }
         }
 
@@ -137,8 +137,10 @@ final readonly class MonologRecordService
      */
     private function location(array $places): ?string
     {
+        $basePath = strtr($this->basePath, '\\', '/').'/';
+
         foreach ($places as $place) {
-            $place = str_starts_with($place, $this->basePath.'/') ? substr($place, strlen($this->basePath) + 1) : $place;
+            $place = str_starts_with($place, $basePath) ? substr($place, strlen($basePath)) : $place;
 
             if (! $this->isOutsideApplication(Str::beforeLast($place, ':'))) {
                 return $place;
@@ -146,6 +148,14 @@ final readonly class MonologRecordService
         }
 
         return null;
+    }
+
+    /**
+     * A Windows path comes escaped like the rest of the JSON, and reads like any other once its backslashes are slashes.
+     */
+    private function path(string $file): string
+    {
+        return strtr($this->unescape($file), '\\', '/');
     }
 
     /**
@@ -205,11 +215,11 @@ final readonly class MonologRecordService
     }
 
     /**
-     * Shortening leaves out the frames of vendor/ and the calls PHP made itself.
+     * Shortening leaves out the frames of vendor/, also in a Windows path, and the calls PHP made itself.
      */
     private function isVendorFrame(string $frame): bool
     {
-        return str_contains($frame, '/vendor/') || str_starts_with($frame, '[internal function]');
+        return str_contains(strtr($frame, '\\', '/'), '/vendor/') || str_starts_with($frame, '[internal function]');
     }
 
     /**
