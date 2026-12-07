@@ -1,5 +1,10 @@
 # Laravel MCP Ops
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="art/banner-dark.svg">
+  <img src="art/banner-light.svg" alt="Laravel MCP Ops — composer require fkrzski/laravel-mcp-ops">
+</picture>
+
 [![License](https://img.shields.io/packagist/l/fkrzski/laravel-mcp-ops.svg?style=for-the-badge)](https://packagist.org/packages/fkrzski/laravel-mcp-ops)
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/fkrzski/laravel-mcp-ops.svg?style=for-the-badge)](https://packagist.org/packages/fkrzski/laravel-mcp-ops)
 [![Total Downloads](https://img.shields.io/packagist/dt/fkrzski/laravel-mcp-ops.svg?style=for-the-badge)](https://packagist.org/packages/fkrzski/laravel-mcp-ops)
