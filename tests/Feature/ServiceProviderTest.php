@@ -1,0 +1,183 @@
+<?php
+
+declare(strict_types=1);
+
+use Carbon\CarbonImmutable;
+use Fkrzski\LaravelMcpOps\Contracts\Queues\HorizonHeartbeats;
+use Fkrzski\LaravelMcpOps\Dto\Logs\ExceptionQueryDto;
+use Fkrzski\LaravelMcpOps\Enums\Logs\ExceptionSortEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
+use Fkrzski\LaravelMcpOps\McpOpsServiceProvider;
+use Fkrzski\LaravelMcpOps\Services\Health\HealthService;
+use Fkrzski\LaravelMcpOps\Services\Logs\ExceptionGroupService;
+use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
+use Fkrzski\LaravelMcpOps\Services\Schedule\ScheduleService;
+use Fkrzski\LaravelMcpOps\Support\Health\HealthConfig;
+use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
+use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
+use Fkrzski\LaravelMcpOps\Support\Queues\RedisHorizonHeartbeats;
+use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
+use Fkrzski\LaravelMcpOps\ValueObjects\Health\MonitoredQueue;
+use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
+use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\ServiceProvider;
+use Monolog\Level;
+
+mutates(McpOpsServiceProvider::class);
+
+it('reads the single Laravel log by default', function (): void {
+    expect(app(LogSources::class)->all())->toEqual([new LogSource('laravel', LogFormatEnum::Monolog, storage_path('logs/laravel.log'), daily: false, backups: 0)]);
+});
+
+it('builds the limits from the config', function (): void {
+    config(['mcp-ops.limits' => [
+        'default_entries' => 1,
+        'max_entries' => 2,
+        'page_characters' => 3,
+        'scan_bytes' => 4,
+        'entry_characters' => 5,
+        'line_characters' => 6,
+        'frame_characters' => 7,
+        'default_groups' => 8,
+        'max_groups' => 9,
+        'default_jobs' => 10,
+        'max_jobs' => 11,
+        'default_routes' => 12,
+        'max_routes' => 13,
+    ]]);
+
+    expect(app(LogLimits::class))->toEqual(new LogLimits(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13));
+});
+
+it('keeps the default limits', function (): void {
+    expect(app(LogLimits::class))->toEqual(new LogLimits(20, 50, 40_000, 128 * 1024 * 1024, 8_000, 2_000, 300, 10, 30, 10, 50, 20, 100));
+});
+
+it('keeps the default of a limit missing from an older published config', function (): void {
+    config(['mcp-ops.limits' => array_diff_key(config()->array('mcp-ops.limits'), array_flip(['default_groups', 'max_groups', 'default_jobs', 'max_jobs', 'default_routes', 'max_routes']))]);
+
+    expect(app(LogLimits::class))->toHaveProperties(['defaultGroups' => 10, 'maxGroups' => 30, 'defaultJobs' => 10, 'maxJobs' => 50, 'defaultRoutes' => 20, 'maxRoutes' => 100]);
+});
+
+it('makes the locations of the exceptions tool relative to the application', function (): void {
+    $directory = logDirectory();
+    writeLogFile($directory, 'laravel.log', [exceptionLogRecord('2026-11-05 10:00:00', 'RuntimeException', 'Mail timed out', base_path('app/Services/MailService.php').':12')]);
+
+    $result = app(ExceptionGroupService::class)->groups(new ExceptionQueryDto(new LogSource('laravel', LogFormatEnum::Monolog, $directory.'/laravel.log', daily: false, backups: 0), LogPeriod::fromInput('2026-11-05', '2026-11-05'), Level::Error, ExceptionSortEnum::Count, limit: 10));
+    File::deleteDirectory($directory);
+
+    expect($result->groups[0]->location)->toBe('app/Services/MailService.php:12');
+});
+
+it('leaves the schedule tool without a source by default', function (): void {
+    expect(app(ScheduleConfig::class))->toEqual(new ScheduleConfig(source: null, toleranceMinutes: 5));
+});
+
+it('reads the source and the tolerance of the schedule tool from the config', function (): void {
+    config(['mcp-ops.schedule' => ['source' => 'cron', 'tolerance_minutes' => 15]]);
+
+    expect(app(ScheduleConfig::class))->toEqual(new ScheduleConfig(source: 'cron', toleranceMinutes: 15));
+});
+
+it('keeps the schedule tool hidden with a config published before it existed', function (): void {
+    config(['mcp-ops.schedule' => null]);
+
+    expect(app(ScheduleConfig::class))->toEqual(new ScheduleConfig(source: null, toleranceMinutes: 5));
+});
+
+it('tells the schedule tool the environment of the application', function (): void {
+    app()->detectEnvironment(static fn (): string => 'staging');
+    $directory = logDirectory();
+    config([
+        'mcp-ops.sources' => ['cron' => ['format' => 'console', 'path' => $directory.'/cron.log']],
+        'mcp-ops.schedule.source' => 'cron',
+    ]);
+    scheduleRoutes($directory, "Schedule::command('reports:send')->environments(['production']);");
+    writeLogFile($directory, 'cron.log', ["  2026-11-05 10:00:00 Running ['artisan' carts:prune] 1s DONE\n"]);
+
+    $task = app(ScheduleService::class)->schedule()->tasks[0];
+    File::deleteDirectory($directory);
+
+    expect($task->otherEnvironment)->toBeTrue();
+});
+
+it('reads neither a cache store, a queue nor a release by default, with the default thresholds', function (): void {
+    expect(app(HealthConfig::class))->toEqual(new HealthConfig(cacheStores: [], queues: [], cacheFiles: 100_000, release: null, diskFreePercent: 10, queueWaitSeconds: 600));
+});
+
+it('reads the cache stores, the queues, the release and the thresholds of the health tool from the config', function (): void {
+    config([
+        'queue.default' => 'redis',
+        'mcp-ops.health' => ['cache_stores' => ['redis', 'file'], 'queues' => ['tracking', 'sqs:reports'], 'cache_files' => 500, 'release' => 'v5.6.1', 'disk_free_percent' => 5, 'queue_wait_seconds' => 300],
+    ]);
+
+    expect(app(HealthConfig::class))->toEqual(new HealthConfig(['redis', 'file'], [new MonitoredQueue('redis', 'tracking'), new MonitoredQueue('sqs', 'reports')], 500, 'v5.6.1', 5, 300));
+});
+
+it('reads neither a cache store, a queue nor a release with a config published before the health tool existed', function (): void {
+    config(['mcp-ops.health' => null]);
+
+    expect(app(HealthConfig::class))->toEqual(new HealthConfig(cacheStores: [], queues: [], cacheFiles: 100_000, release: null, diskFreePercent: 10, queueWaitSeconds: 600));
+});
+
+it('names no release with an empty one, as env() reads a variable left empty', function (): void {
+    config(['mcp-ops.health.release' => '']);
+
+    expect(app(HealthConfig::class)->release)->toBeNull();
+});
+
+it('tells the health tool when the package registered in the process, however many calls later', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-11-05 10:00:00'));
+    // As an Octane worker registers the package once, before the calls it answers.
+    new McpOpsServiceProvider(app())->register();
+
+    $this->travel(5)->minutes();
+    $first = app(HealthService::class)->health()->meta;
+    $this->travel(5)->minutes();
+    $second = app(HealthService::class)->health()->meta;
+
+    expect([$first->processStartedAt, $first->checkedAt, $second->processStartedAt, $second->checkedAt])
+        ->toBe(['2026-11-05 10:00:00', '2026-11-05 10:05:00', '2026-11-05 10:00:00', '2026-11-05 10:10:00']);
+});
+
+it('reads the OPcache of the process for the health tool', function (): void {
+    $status = opcache_get_status(false);
+
+    expect(app(HealthService::class)->health()->opcache->enabled)->toBe(is_array($status) && $status['opcache_enabled'] === true);
+});
+
+it('reads the heartbeats of Horizon from its Redis', function (): void {
+    expect(app(HorizonHeartbeats::class))->toBeInstanceOf(RedisHorizonHeartbeats::class);
+});
+
+it('applies every built-in mask by default', function (): void {
+    expect(app(LogRedactionService::class))->toEqual(new LogRedactionService(MaskEnum::cases(), []));
+});
+
+it('turns masks off and adds the custom ones from the config', function (): void {
+    config([
+        'mcp-ops.masks' => ['secrets' => true, 'emails' => false, 'ip_addresses' => false, 'user_ids' => true, 'sql_values' => false, 'call_arguments' => false],
+        'mcp-ops.custom_masks' => ['~order-\d+~' => '[order]'],
+    ]);
+
+    expect(app(LogRedactionService::class))->toEqual(new LogRedactionService([MaskEnum::Secrets, MaskEnum::UserIds], ['~order-\d+~' => '[order]']));
+});
+
+it('keeps a mask missing from an older published config on', function (): void {
+    config(['mcp-ops.masks' => ['secrets' => false]]);
+
+    expect(app(LogRedactionService::class)->masks)->not->toContain(MaskEnum::Secrets)
+        ->toContain(MaskEnum::CallArguments);
+});
+
+it('publishes the config file', function (): void {
+    $published = [];
+
+    foreach (ServiceProvider::pathsToPublish(McpOpsServiceProvider::class, 'mcp-ops-config') as $from => $to) {
+        $published[(string) realpath($from)] = $to;
+    }
+
+    expect($published)->toBe([(string) realpath(__DIR__.'/../../config/mcp-ops.php') => config_path('mcp-ops.php')]);
+});

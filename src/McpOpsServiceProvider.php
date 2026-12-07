@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Fkrzski\LaravelMcpOps;
+
+use Carbon\CarbonImmutable;
+use Closure;
+use Fkrzski\LaravelMcpOps\Console\AboutSection;
+use Fkrzski\LaravelMcpOps\Console\InstallCommand;
+use Fkrzski\LaravelMcpOps\Contracts\Queues\HorizonHeartbeats;
+use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
+use Fkrzski\LaravelMcpOps\Services\Health\HealthService;
+use Fkrzski\LaravelMcpOps\Services\Logs\ExceptionGroupService;
+use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
+use Fkrzski\LaravelMcpOps\Services\Logs\MonologRecordService;
+use Fkrzski\LaravelMcpOps\Services\Schedule\ScheduleService;
+use Fkrzski\LaravelMcpOps\Support\Health\HealthConfig;
+use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
+use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
+use Fkrzski\LaravelMcpOps\Support\Queues\RedisHorizonHeartbeats;
+use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
+use Fkrzski\LaravelMcpOps\ValueObjects\Health\MonitoredQueue;
+use Illuminate\Config\Repository as ConfigRepository;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\Console\AboutCommand;
+use Illuminate\Support\ServiceProvider;
+use Laravel\Horizon\Horizon;
+
+final class McpOpsServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->mergeConfigFrom(__DIR__.'/../config/mcp-ops.php', 'mcp-ops');
+
+        $this->app->bind(LogSources::class, static fn (Application $app): LogSources => LogSources::fromConfig(self::config($app)->array('mcp-ops.sources')));
+
+        $this->app->bind(LogLimits::class, static function (Application $app): LogLimits {
+            $config = self::config($app);
+
+            return new LogLimits(
+                defaultEntries: $config->integer('mcp-ops.limits.default_entries'),
+                maxEntries: $config->integer('mcp-ops.limits.max_entries'),
+                pageCharacters: $config->integer('mcp-ops.limits.page_characters'),
+                scanBytes: $config->integer('mcp-ops.limits.scan_bytes'),
+                entryCharacters: $config->integer('mcp-ops.limits.entry_characters'),
+                lineCharacters: $config->integer('mcp-ops.limits.line_characters'),
+                frameCharacters: $config->integer('mcp-ops.limits.frame_characters'),
+                // A limit missing from a config published before it existed keeps its default.
+                defaultGroups: $config->integer('mcp-ops.limits.default_groups', 10),
+                maxGroups: $config->integer('mcp-ops.limits.max_groups', 30),
+                defaultJobs: $config->integer('mcp-ops.limits.default_jobs', 10),
+                maxJobs: $config->integer('mcp-ops.limits.max_jobs', 50),
+                defaultRoutes: $config->integer('mcp-ops.limits.default_routes', 20),
+                maxRoutes: $config->integer('mcp-ops.limits.max_routes', 100),
+            );
+        });
+
+        $this->app->when([ExceptionGroupService::class, MonologRecordService::class])
+            ->needs('$basePath')
+            ->give(static fn (Application $app): string => $app->basePath());
+
+        $this->app->bind(ScheduleConfig::class, static function (Application $app): ScheduleConfig {
+            $config = self::config($app);
+            $source = $config->get('mcp-ops.schedule.source');
+
+            // A config published before the schedule tool existed has no source, so the tool stays hidden.
+            return new ScheduleConfig(
+                source: is_string($source) && $source !== '' ? $source : null,
+                toleranceMinutes: $config->integer('mcp-ops.schedule.tolerance_minutes', 5),
+            );
+        });
+
+        $this->app->when(ScheduleService::class)
+            ->needs('$environment')
+            ->give(static fn (Application $app): string => $app->environment());
+
+        $this->app->bind(HealthConfig::class, static function (Application $app): HealthConfig {
+            $config = self::config($app);
+            $defaultConnection = $config->string('queue.default');
+
+            // A config published before the health tool existed reads neither a cache store nor a queue.
+            /** @var list<string> $cacheStores */
+            $cacheStores = $config->array('mcp-ops.health.cache_stores', []);
+            /** @var list<string> $queues */
+            $queues = $config->array('mcp-ops.health.queues', []);
+            $release = $config->get('mcp-ops.health.release');
+
+            return new HealthConfig(
+                cacheStores: $cacheStores,
+                queues: array_map(static fn (string $queue): MonitoredQueue => MonitoredQueue::fromConfig($queue, $defaultConnection), $queues),
+                cacheFiles: $config->integer('mcp-ops.health.cache_files', 100_000),
+                // env() reads a variable left empty in .env as '', which names no release.
+                release: is_string($release) && $release !== '' ? $release : null,
+                diskFreePercent: $config->integer('mcp-ops.health.disk_free_percent', 10),
+                queueWaitSeconds: $config->integer('mcp-ops.health.queue_wait_seconds', 600),
+            );
+        });
+
+        $this->app->when(HealthService::class)
+            // The CLI of the tests has OPcache off, so they hand the service a status of their own.
+            ->needs(Closure::class)
+            ->give(static fn (): Closure => opcache_get_status(...));
+
+        // Taken as the provider registers, which Octane does once per worker, not when a call builds the service.
+        $processStartedAt = CarbonImmutable::now();
+
+        $this->app->when(HealthService::class)
+            ->needs(CarbonImmutable::class)
+            ->give(static fn (): CarbonImmutable => $processStartedAt);
+
+        // Horizon is optional, so like its repositories the heartbeats exist only once it is installed.
+        if (class_exists(Horizon::class)) {
+            $this->app->bind(HorizonHeartbeats::class, RedisHorizonHeartbeats::class);
+        }
+
+        $this->app->bind(LogRedactionService::class, static function (Application $app): LogRedactionService {
+            $config = self::config($app);
+            $masks = [];
+
+            // A mask missing from a config published before it existed stays on.
+            foreach (MaskEnum::cases() as $mask) {
+                if ($config->boolean('mcp-ops.masks.'.$mask->value, true)) {
+                    $masks[] = $mask;
+                }
+            }
+
+            /** @var array<string, string> $customMasks */
+            $customMasks = $config->array('mcp-ops.custom_masks');
+
+            return new LogRedactionService($masks, $customMasks);
+        });
+    }
+
+    public function boot(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->publishes([
+                __DIR__.'/../config/mcp-ops.php' => $this->app->configPath('mcp-ops.php'),
+            ], 'mcp-ops-config');
+
+            AboutCommand::add('Mcp Ops', AboutSection::class);
+
+            $this->commands([
+                InstallCommand::class,
+            ]);
+        }
+    }
+
+    private static function config(Application $app): ConfigRepository
+    {
+        return $app->make(ConfigRepository::class);
+    }
+}

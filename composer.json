@@ -1,0 +1,84 @@
+{
+    "name": "fkrzski/laravel-mcp-ops",
+    "description": "Read-only diagnostic MCP tools for a Laravel app — starting with paged, masked log entries.",
+    "keywords": ["php", "laravel", "mcp", "logs", "diagnostics"],
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Filip Krzyżanowski",
+            "email": "contact@fkrzski.dev"
+        }
+    ],
+    "require": {
+        "php": "^8.5.0",
+        "illuminate/contracts": "^13.0",
+        "illuminate/support": "^13.0",
+        "laravel/mcp": "^1.1",
+        "monolog/monolog": "^3.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/horizon": "^5.50",
+        "laravel/pint": "^1.29.1",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.0.0",
+        "pestphp/pest-plugin-phpstan": "^5.0.2",
+        "pestphp/pest-plugin-rector": "^5.0.3",
+        "pestphp/pest-plugin-type-coverage": "^5.0.0",
+        "phpstan/phpstan": "^2.2.7",
+        "rector/rector": "^2.4.2",
+        "symfony/var-dumper": "^8.0.8"
+    },
+    "suggest": {
+        "laravel/horizon": "Required by the queues tool, which reads the state of Horizon from Redis (^5.50)."
+    },
+    "autoload": {
+        "psr-4": {
+            "Fkrzski\\LaravelMcpOps\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true,
+        "preferred-install": "dist",
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Fkrzski\\LaravelMcpOps\\McpOpsServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "lint": [
+            "pint --parallel",
+            "rector"
+        ],
+        "test:type-coverage": "pest --type-coverage --min=100",
+        "test:lint": [
+            "pint --parallel --test",
+            "rector --dry-run"
+        ],
+        "test:unit": "pest --parallel --coverage --exactly=100",
+        "test:mutate": "pest --mutate --parallel --covered-only --min=100 --enforce-time-limit --default-time-limit=1 --fail-on-risky --stop-on-risky",
+        "test:types": "phpstan",
+        "test:profanity": "pest --profanity",
+        "test": [
+            "@test:profanity",
+            "@test:lint",
+            "@test:types",
+            "@test:unit",
+            "@test:type-coverage",
+            "@test:mutate"
+        ]
+    }
+}

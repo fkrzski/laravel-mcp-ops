@@ -1,0 +1,12 @@
+{
+    "name": "after-deploy",
+    "title": "After deploy",
+    "description": "Checks whether a deploy broke anything in this application: whether the new release answers, then the errors and the requests since the deploy against the day before, as rates rather than raw counts. It names only the tools you can call.",
+    "arguments": [
+        {
+            "name": "since",
+            "description": "When the deploy finished, Y-m-d H:i in UTC, the time zone of the logs.",
+            "required": true
+        }
+    ]
+}

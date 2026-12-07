@@ -1,0 +1,12 @@
+{
+    "name": "triage",
+    "title": "Triage",
+    "description": "Walks through what is wrong with this application on one day: the warnings of health, the errors of that day and the day before with their entries, the failed jobs and the late scheduled tasks. It names only the tools you can call.",
+    "arguments": [
+        {
+            "name": "day",
+            "description": "The day to look at, Y-m-d. Defaults to today.",
+            "required": false
+        }
+    ]
+}

@@ -1,0 +1,374 @@
+<?php
+
+declare(strict_types=1);
+
+use Carbon\CarbonImmutable;
+use Fkrzski\LaravelMcpOps\Contracts\Queues\HorizonHeartbeats;
+use Fkrzski\LaravelMcpOps\Dto\Schedule\ScheduledEventDto;
+use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
+use Fkrzski\LaravelMcpOps\Mcp\Prompts\AfterDeployPrompt;
+use Fkrzski\LaravelMcpOps\Mcp\Prompts\TriagePrompt;
+use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
+use Fkrzski\LaravelMcpOps\Services\Logs\MonologRecordService;
+use Fkrzski\LaravelMcpOps\Services\Queues\QueueService;
+use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
+use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
+use Illuminate\Foundation\Console\Kernel;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
+use Laravel\Horizon\Contracts\JobRepository;
+use Laravel\Horizon\Contracts\MasterSupervisorRepository;
+use Laravel\Horizon\Contracts\MetricsRepository;
+use Laravel\Horizon\Contracts\SupervisorRepository;
+use Laravel\Horizon\Contracts\WorkloadRepository;
+use Laravel\Mcp\Request;
+use Mockery\MockInterface;
+use Tests\Fixtures\ArrayHorizonHeartbeats;
+use Tests\TestCase;
+
+pest()->extend(TestCase::class)->in('Unit', 'Feature');
+
+/**
+ * Every tool of the package visible: an access source for requests, a schedule source and Horizon.
+ */
+function showEveryTool(): void
+{
+    config([
+        'mcp-ops.sources.server' => ['format' => 'access', 'path' => storage_path('logs/server.log')],
+        'mcp-ops.schedule.source' => 'laravel',
+    ]);
+    fakeHorizon();
+}
+
+/**
+ * The text a prompt hands the agent for these arguments.
+ *
+ * @param  array<string, string>  $arguments
+ */
+function promptText(TriagePrompt|AfterDeployPrompt $prompt, array $arguments = []): string
+{
+    return (string) $prompt->handle(new Request($arguments))->content();
+}
+
+/**
+ * A throwaway directory for log files: parallel test processes each get their own.
+ */
+function logDirectory(): string
+{
+    $directory = sys_get_temp_dir().'/laravel-mcp-ops-logs-'.getmypid().'-'.Str::random(8);
+    File::ensureDirectoryExists($directory);
+
+    return $directory;
+}
+
+/**
+ * The limits of the package config, with some of them changed.
+ */
+function logLimits(?int $pageCharacters = null, ?int $scanBytes = null, ?int $entryCharacters = null, ?int $lineCharacters = null, ?int $frameCharacters = null): LogLimits
+{
+    $limits = app(LogLimits::class);
+
+    return new LogLimits(
+        $limits->defaultEntries,
+        $limits->maxEntries,
+        $pageCharacters ?? $limits->pageCharacters,
+        $scanBytes ?? $limits->scanBytes,
+        $entryCharacters ?? $limits->entryCharacters,
+        $lineCharacters ?? $limits->lineCharacters,
+        $frameCharacters ?? $limits->frameCharacters,
+        $limits->defaultGroups,
+        $limits->maxGroups,
+        $limits->defaultJobs,
+        $limits->maxJobs,
+        $limits->defaultRoutes,
+        $limits->maxRoutes,
+    );
+}
+
+/**
+ * The monolog record module of an application in /app, with every mask on unless the test hands its own.
+ */
+function monologRecordService(?LogLimits $limits = null, ?LogRedactionService $redaction = null): MonologRecordService
+{
+    return new MonologRecordService($redaction ?? new LogRedactionService(MaskEnum::cases(), []), $limits ?? logLimits(), '/app');
+}
+
+/**
+ * A record as Laravel's monolog channels write it; frames turn it into a reported exception, previous frames chain a cause to it.
+ *
+ * @param  list<string>  $frames
+ * @param  list<string>  $previous
+ */
+function monologLogRecord(string $time, string $level, string $message, array $frames = [], array $previous = []): string
+{
+    if ($frames === []) {
+        return "[{$time}] production.{$level}: {$message} \n";
+    }
+
+    $record = "[{$time}] production.{$level}: {$message} {\"userId\":42,\"exception\":\"[object] (RuntimeException(code: 0): {$message} at /app/app/Services/FooService.php:12)\n".monologLogTrace($frames);
+
+    if ($previous !== []) {
+        $record .= "\n[previous exception] [object] (PDOException(code: 42S22): Column not found at /app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:406)\n".monologLogTrace($previous);
+    }
+
+    return $record."\"} \n";
+}
+
+/**
+ * @param  list<string>  $frames
+ */
+function monologLogTrace(array $frames): string
+{
+    $trace = array_map(static fn (int $index, string $frame): string => "#{$index} {$frame}", array_keys($frames), $frames);
+
+    return "[stacktrace]\n".implode("\n", $trace)."\n#".count($frames)." {main}\n";
+}
+
+/**
+ * A reported exception as Laravel logs it: the exception sits in the JSON context, so its backslashes and quotes come escaped.
+ *
+ * @param  string  $thrownAt  file:line
+ * @param  list<string>  $frames
+ * @param  string  $causes  Of exceptionLogCause(), the nearest one first.
+ */
+function exceptionLogRecord(string $time, string $class, string $message, string $thrownAt, array $frames = [], string $level = 'ERROR', string $causes = ''): string
+{
+    $exception = "[object] ({$class}(code: 0): {$message} at {$thrownAt})\n".monologLogTrace($frames).$causes;
+
+    return "[{$time}] production.{$level}: {$message} {\"userId\":42,\"exception\":\"".strtr($exception, ['\\' => '\\\\', '"' => '\\"'])."\"} \n";
+}
+
+/**
+ * A previous exception of exceptionLogRecord().
+ *
+ * @param  list<string>  $frames
+ */
+function exceptionLogCause(string $class, string $message, string $thrownAt, array $frames = []): string
+{
+    return "\n[previous exception] [object] ({$class}(code: 0): {$message} at {$thrownAt})\n".monologLogTrace($frames);
+}
+
+/**
+ * A handled request as Caddy's access logger writes it through FrankenPHP, with the address, the headers and the query string none of the tools may return.
+ *
+ * @param  array<string, mixed>  $changes  Fields to set by their dot path, or to leave out with null.
+ */
+function accessLogLine(string $time, string $method = 'GET', string $uri = '/', int $status = 200, float $duration = 0.012_34, array $changes = []): string
+{
+    $entry = [
+        'level' => 'info',
+        'ts' => CarbonImmutable::parse($time)->getTimestamp() + 0.123_456,
+        'logger' => 'http.log.access.log0',
+        'msg' => 'handled request',
+        'request' => [
+            'remote_ip' => '203.0.113.7',
+            'remote_port' => '51234',
+            'client_ip' => '203.0.113.7',
+            'proto' => 'HTTP/2.0',
+            'method' => $method,
+            'host' => 'example.com',
+            'uri' => $uri,
+            'headers' => ['User-Agent' => ['Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/145.0'], 'Referer' => ['https://jane.example.org/profile']],
+        ],
+        'bytes_read' => 0,
+        'user_id' => '',
+        'duration' => $duration,
+        'size' => 5_120,
+        'status' => $status,
+        'resp_headers' => ['Content-Type' => ['text/html; charset=utf-8']],
+    ];
+
+    foreach ($changes as $path => $value) {
+        $value === null ? Arr::forget($entry, $path) : Arr::set($entry, $path, $value);
+    }
+
+    return json_encode($entry, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)."\n";
+}
+
+/**
+ * @param  list<string>  $records  Oldest first, as they are appended.
+ */
+function writeLogFile(string $directory, string $file, array $records): void
+{
+    File::put($directory.'/'.$file, implode('', $records));
+}
+
+/**
+ * A command route file of the console kernel, like routes/console.php: only the console kernel loads it, so the Schedule stays empty until a tool loads it.
+ *
+ * @param  string  $definitions  PHP code that may use the Artisan and Schedule facades.
+ */
+function scheduleRoutes(string $directory, string $definitions): string
+{
+    $path = $directory.'/console.php';
+    File::put($path, "<?php\n\nuse Illuminate\\Support\\Facades\\Artisan;\nuse Illuminate\\Support\\Facades\\Schedule;\n\n{$definitions}\n");
+
+    /** @var Kernel $kernel */
+    $kernel = app(ConsoleKernel::class);
+    $kernel->addCommandRoutePaths([$path]);
+
+    return $path;
+}
+
+/**
+ * A task as the schedule loader keeps it, with the defaults of a command run every minute.
+ *
+ * @param  list<string>  $environments
+ */
+function scheduledEvent(
+    string $logKey,
+    ?string $description = null,
+    ?string $command = null,
+    string $expression = '* * * * *',
+    string $timezone = 'UTC',
+    bool $withoutOverlapping = false,
+    bool $onOneServer = false,
+    bool $inBackground = false,
+    array $environments = [],
+    bool $filtered = false,
+): ScheduledEventDto {
+    return new ScheduledEventDto($description, $command, $logKey, $expression, $timezone, $withoutOverlapping, $onOneServer, $inBackground, $environments, $filtered);
+}
+
+/**
+ * The line schedule:run writes for a task it ran, as schedule:work passes it on; null result leaves the line as it stands while the task runs.
+ */
+function scheduleRunLine(string $time, string $logKey, ?string $result = 'DONE', string $duration = '638.44ms', bool $inBackground = false): string
+{
+    $line = "  {$time} Running [{$logKey}]".($inBackground ? ' in background' : '').' ';
+
+    return $result === null ? $line : $line.str_repeat('.', 12)." {$duration} {$result}\n";
+}
+
+/**
+ * Horizon as its repositories and its heartbeats hand it over, bound in place of its own; a repository left out holds nothing.
+ *
+ * @param  array<array-key, object>  $masters  As MasterSupervisorRepository::all() returns them, keyed as the records they were filtered from.
+ * @param  array<array-key, object>  $supervisors  As SupervisorRepository::all() returns them.
+ * @param  array<int, array<string, mixed>>  $workload  As WorkloadRepository::get() returns it.
+ * @param  array<array-key, int>  $heartbeats  The Unix time of the last heartbeat of each master supervisor, by its name.
+ */
+function fakeHorizon(array $masters = [], array $supervisors = [], array $workload = [], array $heartbeats = [], ?JobRepository $jobs = null, ?MetricsRepository $metrics = null, ?LogLimits $limits = null): QueueService
+{
+    /** @var MasterSupervisorRepository&MockInterface $masterRepository */
+    $masterRepository = Mockery::mock(MasterSupervisorRepository::class);
+    $masterRepository->shouldReceive('all')->andReturn($masters);
+
+    /** @var SupervisorRepository&MockInterface $supervisorRepository */
+    $supervisorRepository = Mockery::mock(SupervisorRepository::class);
+    $supervisorRepository->shouldReceive('all')->andReturn($supervisors);
+
+    /** @var WorkloadRepository&MockInterface $workloadRepository */
+    $workloadRepository = Mockery::mock(WorkloadRepository::class);
+    $workloadRepository->shouldReceive('get')->andReturn($workload);
+
+    app()->instance(MasterSupervisorRepository::class, $masterRepository);
+    app()->instance(SupervisorRepository::class, $supervisorRepository);
+    app()->instance(WorkloadRepository::class, $workloadRepository);
+    app()->instance(JobRepository::class, $jobs ?? failedJobs([]));
+    app()->instance(MetricsRepository::class, $metrics ?? Mockery::mock(MetricsRepository::class));
+    app()->instance(HorizonHeartbeats::class, new ArrayHorizonHeartbeats($heartbeats));
+    app()->instance(LogLimits::class, $limits ?? logLimits());
+
+    return app(QueueService::class);
+}
+
+function masterRecord(string $name, string $status = 'running', ?string $environment = 'production'): object
+{
+    return (object) ['name' => $name, 'environment' => $environment, 'pid' => '4021', 'status' => $status, 'supervisors' => [$name.':tracking']];
+}
+
+/**
+ * @param  mixed  $processes  The worker processes of each connection:queue, as Horizon decodes them.
+ */
+function supervisorRecord(string $master, string $name, mixed $processes, string $status = 'running'): object
+{
+    return (object) ['name' => $master.':'.$name, 'master' => $master, 'pid' => '4022', 'status' => $status, 'processes' => $processes, 'options' => ['queue' => $name, 'balance' => 'auto']];
+}
+
+/**
+ * A job Horizon keeps as failed, as JobRepository::getFailed() hands it over.
+ *
+ * @param  array<string, mixed>  $fields
+ */
+function failedJobRecord(int $index, array $fields = []): object
+{
+    return (object) [
+        'id' => 'job-'.$index,
+        'connection' => 'redis',
+        'queue' => 'mails',
+        'name' => 'App\\Jobs\\SendReportJob',
+        'status' => 'failed',
+        'payload' => json_encode(['uuid' => 'job-'.$index, 'displayName' => 'App\\Jobs\\SendReportJob', 'data' => ['command' => 'O:22:"App\\Jobs\\SendReportJob":1:{s:5:"email";s:16:"jane@example.com";}'], 'tags' => ['App\\Models\\User:42', 'steam:76561198000000001'], 'attempts' => 3]),
+        'exception' => "RuntimeException: Report failed in /app/app/Jobs/SendReportJob.php:31\nStack trace:\n#0 /app/vendor/laravel/framework/src/Illuminate/Container/BoundMethod.php(36): App\\Jobs\\SendReportJob->handle()\n#1 {main}",
+        'context' => '{"email":"jane@example.com"}',
+        'failed_at' => '1793880000.4815',
+        'completed_at' => null,
+        'retried_by' => null,
+        'reserved_at' => '1793879990.1',
+        'delay' => null,
+        'index' => $index,
+        ...$fields,
+    ];
+}
+
+/**
+ * A job repository holding these failed jobs, newest first, which getFailed() hands over a batch at a time after the index of the job before them.
+ *
+ * @param  list<object>  $records  Of failedJobRecord(), each with its own position as index.
+ */
+function failedJobs(array $records, int $batchSize = 50, int $failed = 0, int $recentlyFailed = 0): JobRepository
+{
+    /** @var JobRepository&MockInterface $jobs */
+    $jobs = Mockery::mock(JobRepository::class);
+    $jobs->shouldReceive('getFailed')
+        // As JobRepository documents it.
+        ->with(Mockery::on(static fn (mixed $afterIndex): bool => $afterIndex === null || is_string($afterIndex)))
+        ->andReturnUsing(static fn (?string $afterIndex): Collection => collect(array_slice($records, (int) ($afterIndex ?? -1) + 1, $batchSize)));
+    $jobs->shouldReceive('countFailed')->andReturn($failed);
+    $jobs->shouldReceive('countRecentlyFailed')->andReturn($recentlyFailed);
+
+    return $jobs;
+}
+
+/**
+ * A metrics repository measuring these queues and jobs.
+ *
+ * @param  array<string, array{int, float, array<array-key, object>}>  $queues  The throughput, runtime and snapshots of each queue.
+ * @param  array<string, array{int, float, array<array-key, object>}>  $jobs  The same of each job.
+ * @param  mixed  $measuredQueues  What measuredQueues() answers, the names of $queues by default.
+ * @param  mixed  $measuredJobs  What measuredJobs() answers, the names of $jobs by default.
+ */
+function horizonMetrics(array $queues = [], array $jobs = [], mixed $measuredQueues = null, mixed $measuredJobs = null): MetricsRepository
+{
+    /** @var MetricsRepository&MockInterface $metrics */
+    $metrics = Mockery::mock(MetricsRepository::class);
+    $metrics->shouldReceive('measuredQueues')->andReturn($measuredQueues ?? array_keys($queues));
+    $metrics->shouldReceive('measuredJobs')->andReturn($measuredJobs ?? array_keys($jobs));
+
+    foreach ($queues as $queue => [$throughput, $runtime, $snapshots]) {
+        $metrics->shouldReceive('throughputForQueue')->with($queue)->andReturn($throughput);
+        $metrics->shouldReceive('runtimeForQueue')->with($queue)->andReturn($runtime);
+        $metrics->shouldReceive('snapshotsForQueue')->with($queue)->andReturn($snapshots);
+    }
+
+    foreach ($jobs as $job => [$throughput, $runtime, $snapshots]) {
+        $metrics->shouldReceive('throughputForJob')->with($job)->andReturn($throughput);
+        $metrics->shouldReceive('runtimeForJob')->with($job)->andReturn($runtime);
+        $metrics->shouldReceive('snapshotsForJob')->with($job)->andReturn($snapshots);
+    }
+
+    return $metrics;
+}
+
+/**
+ * A snapshot as MetricsRepository hands it over: horizon:snapshot stores the hash it reset, so a quiet period holds nulls.
+ */
+function metricsSnapshot(string $time, mixed $throughput, mixed $runtime, mixed $wait = null): object
+{
+    $snapshot = ['throughput' => $throughput, 'runtime' => $runtime, 'time' => CarbonImmutable::parse($time)->getTimestamp()];
+
+    return (object) ($wait === null ? $snapshot : [...$snapshot, 'wait' => $wait]);
+}

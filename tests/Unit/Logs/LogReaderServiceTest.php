@@ -1,0 +1,472 @@
+<?php
+
+declare(strict_types=1);
+
+use Carbon\CarbonImmutable;
+use Fkrzski\LaravelMcpOps\Dto\Logs\ConsoleLineDto;
+use Fkrzski\LaravelMcpOps\Dto\Logs\HandledRequestDto;
+use Fkrzski\LaravelMcpOps\Dto\Logs\LogReadDto;
+use Fkrzski\LaravelMcpOps\Dto\Logs\MonologRecordDto;
+use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\ReadStepEnum;
+use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogCursorException;
+use Fkrzski\LaravelMcpOps\Exceptions\Logs\UnreadableLogException;
+use Fkrzski\LaravelMcpOps\Services\Logs\LogReaderService;
+use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
+use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogCursor;
+use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
+use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
+use Illuminate\Support\Facades\File;
+use Monolog\Level;
+
+mutates(LogReaderService::class);
+
+beforeEach(function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-11-05 12:00:00'));
+    $this->logDirectory = logDirectory();
+    $this->laravel = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', daily: true, backups: 0);
+    $this->horizon = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', daily: false, backups: 5);
+    $this->server = new LogSource('server', LogFormatEnum::Access, $this->logDirectory.'/server.log', daily: false, backups: 1);
+});
+
+afterEach(function (): void {
+    File::deleteDirectory($this->logDirectory);
+});
+
+/**
+ * The records a read hands over and what the read tells: onRecord stops before the stopBefore-th record or after the stopAfter-th, and goes on otherwise.
+ *
+ * @return array{list<MonologRecordDto|ConsoleLineDto|HandledRequestDto>, LogReadDto}
+ */
+function readLogRecords(
+    LogSource $source,
+    string $from = '2026-11-05',
+    ?string $until = null,
+    ?LogCursor $cursor = null,
+    ?LogLimits $limits = null,
+    ?int $stopBefore = null,
+    ?int $stopAfter = null,
+    ?LogPeriod $period = null,
+): array {
+    $records = [];
+
+    $limits ??= logLimits();
+    $read = new LogReaderService($limits, monologRecordService($limits))->read($source, $period ?? LogPeriod::fromInput($from, $until ?? $from), $cursor, function (MonologRecordDto|ConsoleLineDto|HandledRequestDto $record) use (&$records, $stopBefore, $stopAfter): ReadStepEnum {
+        if (count($records) + 1 === $stopBefore) {
+            return ReadStepEnum::StopBefore;
+        }
+
+        $records[] = $record;
+
+        return count($records) === $stopAfter ? ReadStepEnum::StopAfter : ReadStepEnum::Continue;
+    });
+
+    return [$records, $read];
+}
+
+/**
+ * Every read of the day, each going on from the cursor of the one before, until a read gets to the start of the day.
+ *
+ * @return list<array{list<MonologRecordDto|ConsoleLineDto|HandledRequestDto>, LogReadDto}>
+ */
+function readLogRecordsToTheEnd(LogSource $source, LogLimits $limits): array
+{
+    $reads = [readLogRecords($source, limits: $limits)];
+
+    while (end($reads)[1]->next instanceof LogCursor && count($reads) < 50) {
+        $reads[] = readLogRecords($source, cursor: end($reads)[1]->next, limits: $limits);
+    }
+
+    return $reads;
+}
+
+/**
+ * @param  list<MonologRecordDto|ConsoleLineDto|HandledRequestDto>  $records
+ * @return list<string>
+ */
+function logRecordTimes(array $records): array
+{
+    return array_map(static fn (MonologRecordDto|ConsoleLineDto|HandledRequestDto $record): string => $record->day.' '.$record->time, $records);
+}
+
+it('hands over the records of the period newest first, past a day without a file', function (): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-02.log', [monologLogRecord('2026-11-02 10:00:00', 'ERROR', 'Mail timed out')]);
+    $older = monologLogRecord('2026-11-03 09:00:00', 'ERROR', 'Mail to jane@example.com bounced');
+    $old = monologLogRecord('2026-11-05 10:00:00', 'WARNING', 'Slow query');
+    $new = monologLogRecord('2026-11-05 11:00:00', 'ERROR', 'Mail timed out');
+    writeLogFile($this->logDirectory, 'laravel-2026-11-03.log', [$older]);
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [$old, $new]);
+
+    expect(readLogRecords($this->laravel, from: '2026-11-03', until: '2026-11-05'))->toEqual([
+        [
+            new MonologRecordDto('2026-11-05', '11:00:00', Level::Error, [rtrim($new, "\n")]),
+            new MonologRecordDto('2026-11-05', '10:00:00', Level::Warning, [rtrim($old, "\n")]),
+            new MonologRecordDto('2026-11-03', '09:00:00', Level::Error, [rtrim($older, "\n")]),
+        ],
+        new LogReadDto('laravel', '2026-11-03', '2026-11-05', oldestDay: '2026-11-02', incomplete: false, readBackTo: null, next: null),
+    ]);
+});
+
+it('starts the next page with the record onRecord stopped before, or right after the one it stopped after', function (?int $stopBefore, ?int $stopAfter): void {
+    $old = monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out');
+    $stopped = monologLogRecord('2026-11-05 10:00:01', 'ERROR', 'Queue worker crashed', ['/app/app/Jobs/SendMailJob.php(20): App\\Mail\\Mailer->send()']);
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [$old, $stopped, monologLogRecord('2026-11-05 10:00:02', 'ERROR', 'Mail timed out')]);
+
+    [$first, $read] = readLogRecords($this->laravel, stopBefore: $stopBefore, stopAfter: $stopAfter);
+
+    expect(logRecordTimes($first))->toBe(['2026-11-05 10:00:02'])
+        ->and($read)->toHaveProperties(['incomplete' => false, 'readBackTo' => null])
+        ->and(readLogRecords($this->laravel, cursor: $read->next)[0])->toEqual([
+            new MonologRecordDto('2026-11-05', '10:00:01', Level::Error, explode("\n", rtrim($stopped, "\n"))),
+            new MonologRecordDto('2026-11-05', '10:00:00', Level::Error, [rtrim($old, "\n")]),
+        ]);
+})->with([
+    'stopped before the second record' => ['stopBefore' => 2, 'stopAfter' => null],
+    'stopped after the first record' => ['stopBefore' => null, 'stopAfter' => 1],
+]);
+
+it('stops once it has read scan_bytes, tells how far back it got and reads on from there without repeating or skipping a record', function (): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', array_map(
+        static fn (int $second): string => monologLogRecord(sprintf('2026-11-05 10:00:%02d', $second), 'ERROR', 'Mail timed out'),
+        range(0, 3),
+    ));
+
+    $reads = readLogRecordsToTheEnd($this->laravel, logLimits(scanBytes: 1));
+
+    expect(array_map(static fn (array $read): array => logRecordTimes($read[0]), $reads))->toBe([['2026-11-05 10:00:03'], ['2026-11-05 10:00:02'], ['2026-11-05 10:00:01'], ['2026-11-05 10:00:00'], []])
+        ->and(array_map(static fn (array $read): array => [$read[1]->incomplete, $read[1]->readBackTo], $reads))->toBe([
+            [true, '2026-11-05 10:00:03'],
+            [true, '2026-11-05 10:00:02'],
+            [true, '2026-11-05 10:00:01'],
+            [true, '2026-11-05 10:00:00'],
+            [false, null],
+        ]);
+});
+
+it('tells no time it read back to when onRecord stopped the read at the record scan_bytes ran out at', function (): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [
+        monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out'),
+        monologLogRecord('2026-11-05 10:00:01', 'ERROR', 'Mail timed out'),
+    ]);
+
+    [$records, $read] = readLogRecords($this->laravel, limits: logLimits(scanBytes: 1), stopAfter: 1);
+
+    expect(logRecordTimes($records))->toBe(['2026-11-05 10:00:01'])
+        ->and($read)->toHaveProperties(['incomplete' => false, 'readBackTo' => null])
+        ->and(logRecordTimes(readLogRecords($this->laravel, cursor: $read->next)[0]))->toBe(['2026-11-05 10:00:00']);
+});
+
+it('reads back from the end of the period, so the records after it cost no scan_bytes', function (): void {
+    $old = "  2026-11-04 23:59:00 App\\Jobs\\SendMailJob ........ 1s DONE\n";
+    writeLogFile($this->logDirectory, 'horizon.log', [
+        $old,
+        "  2026-11-05 00:01:00 App\\Jobs\\SendMailJob ........ 1s DONE\n",
+        "  2026-11-05 00:02:00 App\\Jobs\\SendMailJob ........ 1s DONE\n",
+    ]);
+
+    expect(readLogRecords($this->horizon, from: '2026-11-04', limits: logLimits(scanBytes: strlen($old) + 1)))->toEqual([
+        [new ConsoleLineDto('2026-11-04', '23:59:00', rtrim($old, "\n"), ownTime: true)],
+        new LogReadDto('horizon', '2026-11-04', '2026-11-04', oldestDay: '2026-11-04', incomplete: false, readBackTo: null, next: null),
+    ]);
+});
+
+it('counts the lines that tell no day towards scan_bytes with the record above them', function (): void {
+    $old = accessLogLine('2026-11-05 10:00:00');
+    $new = accessLogLine('2026-11-05 11:00:00');
+    writeLogFile($this->logDirectory, 'server.log', [$old, '{"level":"info","logger":"http.log.server","msg":"server running","name":"'.str_repeat('x', 500).'"}'."\n", $new]);
+
+    [$records, $read] = readLogRecords($this->server, limits: logLimits(scanBytes: strlen($old.$new) + 1));
+
+    expect(logRecordTimes($records))->toBe(['2026-11-05 11:00:00', '2026-11-05 10:00:00'])
+        ->and($read->readBackTo)->toBe('2026-11-05 10:00:00');
+});
+
+it('gives a console line without a timestamp the time of the line above it', function (): void {
+    $older = "  2026-11-05 09:59:00 App\\Jobs\\UpdateProfileJob ........ 1s DONE\n";
+    $running = "  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ RUNNING\n";
+    $fatal = "PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted\n";
+    writeLogFile($this->logDirectory, 'horizon.log', ["   INFO  Horizon started successfully.\n", $older, $running, $fatal, "   \n"]);
+
+    expect(readLogRecords($this->horizon)[0])->toEqual([
+        new ConsoleLineDto('2026-11-05', '10:00:00', rtrim($fatal, "\n"), ownTime: false),
+        new ConsoleLineDto('2026-11-05', '10:00:00', rtrim($running, "\n"), ownTime: true),
+        new ConsoleLineDto('2026-11-05', '09:59:00', rtrim($older, "\n"), ownTime: true),
+    ]);
+});
+
+it('reads the files of a source with backups newest first, keeping the days of the period', function (string $day, array $times): void {
+    writeLogFile($this->logDirectory, 'horizon.log.1', [
+        "   INFO  Horizon started successfully.\n",
+        "  2026-11-04 23:59:00 App\\Jobs\\UpdateProfileJob ........ RUNNING\n",
+        "  2026-11-04 23:59:01 App\\Jobs\\UpdateProfileJob ........ 1s DONE\n",
+    ]);
+    writeLogFile($this->logDirectory, 'horizon.log', [
+        "  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ RUNNING\n",
+        "  2026-11-05 10:00:01 App\\Jobs\\SendMailJob ........ 1s FAIL\n",
+    ]);
+
+    expect(logRecordTimes(readLogRecords($this->horizon, from: $day)[0]))->toBe($times);
+})->with([
+    'today, in the current file' => ['2026-11-05', ['2026-11-05 10:00:01', '2026-11-05 10:00:00']],
+    'yesterday, in the rotated file' => ['2026-11-04', ['2026-11-04 23:59:01', '2026-11-04 23:59:00']],
+]);
+
+it('finds the end of the period in every file', function (): void {
+    $other = '{"level":"info","ts":1793872800.5,"logger":"http.log.server","msg":"server running","name":"srv0"}'."\n";
+    writeLogFile($this->logDirectory, 'server.log.1', [
+        accessLogLine('2026-11-04 23:00:00'),
+        accessLogLine('2026-11-05 10:00:00', uri: '/users/42'),
+        $other,
+        accessLogLine('2026-11-05 11:00:00', status: 500),
+        $other,
+        accessLogLine('2026-11-06 00:00:01'),
+        accessLogLine('2026-11-06 08:00:00'),
+    ]);
+    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-06 09:00:00'), $other, accessLogLine('2026-11-06 10:00:00')]);
+
+    expect(readLogRecords($this->server)[0])->toEqual([
+        new HandledRequestDto('2026-11-05', '11:00:00', 'GET', '/', 500, 0.012_34, 5_120),
+        new HandledRequestDto('2026-11-05', '10:00:00', 'GET', '/users/42', 200, 0.012_34, 5_120),
+    ]);
+});
+
+it('keeps the stack trace of the last record of the period whole', function (): void {
+    $worker = new LogSource('worker', LogFormatEnum::Monolog, $this->logDirectory.'/worker.log', daily: false, backups: 0);
+    $frames = array_fill(0, 40, '/app/app/Jobs/SendMailJob.php(20): App\\Mail\\Mailer->send()');
+    $old = monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out', $frames);
+    writeLogFile($this->logDirectory, 'worker.log', [$old, monologLogRecord('2026-11-06 09:00:00', 'ERROR', 'Mail timed out', $frames)]);
+
+    expect(readLogRecords($worker)[0])->toEqual([new MonologRecordDto('2026-11-05', '10:00:00', Level::Error, explode("\n", rtrim($old, "\n")))]);
+});
+
+it('reads a line longer than one read of the file whole', function (): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [
+        monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out'),
+        monologLogRecord('2026-11-05 10:00:01', 'ERROR', str_repeat('x', LogReaderService::READ_BYTES * 2)),
+        monologLogRecord('2026-11-05 10:00:02', 'ERROR', 'Mail timed out'),
+    ]);
+
+    $records = readLogRecords($this->laravel)[0];
+
+    expect(logRecordTimes($records))->toBe(['2026-11-05 10:00:02', '2026-11-05 10:00:01', '2026-11-05 10:00:00'])
+        ->and($records[1])->toEqual(new MonologRecordDto('2026-11-05', '10:00:01', Level::Error, [rtrim(monologLogRecord('2026-11-05 10:00:01', 'ERROR', str_repeat('x', LogReaderService::READ_BYTES * 2)), "\n")]));
+});
+
+it('reads a record that the boundary between two reads of the file cuts through', function (): void {
+    $first = monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out');
+    $cut = monologLogRecord('2026-11-05 10:00:01', 'ERROR', 'Mail timed out '.str_repeat('y', 1_000));
+    // The filler after it is half a record short of one read, so the first read back from the end stops halfway through $cut.
+    $fillerBytes = LogReaderService::READ_BYTES - intdiv(strlen($cut), 2);
+    $filler = monologLogRecord('2026-11-05 10:00:02', 'DEBUG', str_repeat('z', $fillerBytes - strlen(monologLogRecord('2026-11-05 10:00:02', 'DEBUG', ''))));
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [$first, $cut, $filler]);
+
+    expect(array_slice(readLogRecords($this->laravel)[0], 1))->toEqual([
+        new MonologRecordDto('2026-11-05', '10:00:01', Level::Error, [rtrim($cut, "\n")]),
+        new MonologRecordDto('2026-11-05', '10:00:00', Level::Error, [rtrim($first, "\n")]),
+    ]);
+});
+
+it('reads the newest record before its line is ended', function (): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [
+        monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out'),
+        '[2026-11-05 10:00:01] production.ERROR: Mail timed',
+    ]);
+
+    expect(readLogRecords($this->laravel)[0])->toEqual([
+        new MonologRecordDto('2026-11-05', '10:00:01', Level::Error, ['[2026-11-05 10:00:01] production.ERROR: Mail timed']),
+        new MonologRecordDto('2026-11-05', '10:00:00', Level::Error, ['[2026-11-05 10:00:00] production.ERROR: Mail timed out ']),
+    ]);
+});
+
+it('reads the handled requests of an access log newest first, without their addresses, headers or query strings', function (): void {
+    $other = '{"level":"info","ts":1793872800.5,"logger":"http.log.server","msg":"server running","name":"srv0"}'."\n";
+    writeLogFile($this->logDirectory, 'server.log.1', ["   INFO  Server running on [http://0.0.0.0:8010].\n", accessLogLine('2026-11-04 23:59:59', uri: '/users/42')]);
+    writeLogFile($this->logDirectory, 'server.log', [
+        accessLogLine('2026-11-05 10:00:00', 'post', '/users?page=2&token=SECRET123', 201, 0.25),
+        $other,
+        accessLogLine('2026-11-05 11:00:00', uri: '/?', status: 500, duration: 2),
+    ]);
+
+    expect(readLogRecords($this->server, from: '2026-11-04', until: '2026-11-05')[0])->toEqual([
+        new HandledRequestDto('2026-11-05', '11:00:00', 'GET', '/', 500, 2.0, 5_120),
+        new HandledRequestDto('2026-11-05', '10:00:00', 'POST', '/users', 201, 0.25, 5_120),
+        new HandledRequestDto('2026-11-04', '23:59:59', 'GET', '/users/42', 200, 0.012_34, 5_120),
+    ]);
+});
+
+it('skips the lines of the server that are no handled request', function (string $line): void {
+    writeLogFile($this->logDirectory, 'server.log', [$line]);
+
+    expect(readLogRecords($this->server)[0])->toBeEmpty();
+})->with([
+    'text' => "   INFO  Server running on [http://0.0.0.0:8010].\n",
+    'a JSON string' => '"handled request"'."\n",
+    'a JSON list' => '["handled request"]'."\n",
+    'another message' => accessLogLine('2026-11-05 10:00:00', changes: ['msg' => 'request handled']),
+    'another logger' => accessLogLine('2026-11-05 10:00:00', changes: ['logger' => 'http.handlers.reverse_proxy']),
+    'a logger named alike' => accessLogLine('2026-11-05 10:00:00', changes: ['logger' => 'http.log.accessible']),
+    'a logger in front of it' => accessLogLine('2026-11-05 10:00:00', changes: ['logger' => 'my.http.log.access']),
+    'no logger' => accessLogLine('2026-11-05 10:00:00', changes: ['logger' => null]),
+    'a time in another format' => accessLogLine('2026-11-05 10:00:00', changes: ['ts' => '2026-11-05T10:00:00Z']),
+    'no time' => accessLogLine('2026-11-05 10:00:00', changes: ['ts' => null]),
+    'no method' => accessLogLine('2026-11-05 10:00:00', changes: ['request.method' => null]),
+    'no URI' => accessLogLine('2026-11-05 10:00:00', changes: ['request.uri' => null]),
+    'a status as text' => accessLogLine('2026-11-05 10:00:00', changes: ['status' => '200']),
+    'a duration as text' => accessLogLine('2026-11-05 10:00:00', changes: ['duration' => '12.34ms']),
+    'no duration' => accessLogLine('2026-11-05 10:00:00', changes: ['duration' => null]),
+]);
+
+it('reads the logger of the access log, a time in whole seconds and a duration and size of none', function (): void {
+    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 10:00:00', duration: 0, changes: ['logger' => 'http.log.access', 'ts' => 1_793_872_800, 'size' => 0])]);
+
+    expect(readLogRecords($this->server)[0])->toEqual([new HandledRequestDto('2026-11-05', '10:00:00', 'GET', '/', 200, 0.0, 0)]);
+});
+
+it('reads a request the log gives no whole number of bytes for without a size', function (?string $size): void {
+    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 10:00:00', changes: ['size' => $size])]);
+
+    expect(readLogRecords($this->server)[0])->toEqual([new HandledRequestDto('2026-11-05', '10:00:00', 'GET', '/', 200, 0.012_34, null)]);
+})->with([
+    'no size' => [null],
+    'a size as text' => ['5 KB'],
+]);
+
+it('refuses a cursor whose file is not one of the source and the period', function (string $file): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-03.log', [monologLogRecord('2026-11-03 10:00:00', 'ERROR', 'Mail timed out')]);
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out')]);
+    writeLogFile($this->logDirectory, 'horizon.log', ['  2026-11-05 10:00:00 App\\Jobs\\SendMailJob RUNNING']);
+    $inode = (int) fileinode($this->logDirectory.'/'.$file);
+
+    readLogRecords($this->laravel, cursor: new LogCursor($inode, 0));
+})->throws(InvalidLogCursorException::class, 'The cursor points at a file outside this source and these days, or one rotated away since. Start again without it.')->with([
+    'a file of another source' => 'horizon.log',
+    'a day outside the period' => 'laravel-2026-11-03.log',
+]);
+
+it('reads on after a rotation that renamed the file of the cursor, without repeating or skipping a line', function (): void {
+    $line = static fn (int $second): string => sprintf("  2026-11-05 10:00:%02d App\\Jobs\\SendMailJob ........ 1s DONE\n", $second);
+    writeLogFile($this->logDirectory, 'horizon.log', array_map($line, [0, 1, 2, 3]));
+
+    [$first, $read] = readLogRecords($this->horizon, stopAfter: 2);
+    rename($this->logDirectory.'/horizon.log', $this->logDirectory.'/horizon.log.1');
+    writeLogFile($this->logDirectory, 'horizon.log', [$line(4)]);
+
+    expect(logRecordTimes([...$first, ...readLogRecords($this->horizon, cursor: $read->next)[0]]))
+        ->toBe(['2026-11-05 10:00:03', '2026-11-05 10:00:02', '2026-11-05 10:00:01', '2026-11-05 10:00:00']);
+});
+
+it('refuses a cursor whose file a rotation has since removed', function (): void {
+    $source = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', daily: false, backups: 1);
+    writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n", "  2026-11-05 10:00:01 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+    $read = readLogRecords($source, stopAfter: 1)[1];
+
+    rename($this->logDirectory.'/horizon.log', $this->logDirectory.'/horizon.log.1');
+    writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 11:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+    // The next file is written before the second rotation drops the first one, so the file system cannot hand it the inode of the cursor.
+    writeLogFile($this->logDirectory, 'horizon.log.next', ["  2026-11-05 12:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+    rename($this->logDirectory.'/horizon.log', $this->logDirectory.'/horizon.log.1');
+    rename($this->logDirectory.'/horizon.log.next', $this->logDirectory.'/horizon.log');
+
+    expect(fn (): array => readLogRecords($source, cursor: $read->next))
+        ->toThrow(InvalidLogCursorException::class, 'The cursor points at a file outside this source and these days, or one rotated away since. Start again without it.');
+});
+
+it('refuses a cursor past the end of its file, which was cut short since', function (): void {
+    writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n", "  2026-11-05 10:00:01 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+    $read = readLogRecords($this->horizon, stopAfter: 1)[1];
+    File::put($this->logDirectory.'/horizon.log', "  2026-11-05 11:00:00 DONE\n");
+
+    expect(fn (): array => readLogRecords($this->horizon, cursor: $read->next))
+        ->toThrow(InvalidLogCursorException::class, 'The file the cursor points at is shorter than when the cursor was made. Start again without it.');
+});
+
+it('starts the next page with the newest record of the file when onRecord stopped before it', function (): void {
+    writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n", "  2026-11-05 10:00:01 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+
+    [$first, $read] = readLogRecords($this->horizon, stopBefore: 1);
+
+    expect($first)->toBeEmpty()
+        ->and(logRecordTimes(readLogRecords($this->horizon, cursor: $read->next)[0]))->toBe(['2026-11-05 10:00:01', '2026-11-05 10:00:00']);
+});
+
+it('reads nothing when no file of the period exists', function (): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-03.log', [monologLogRecord('2026-11-03 10:00:00', 'ERROR', 'Mail timed out')]);
+
+    expect(readLogRecords($this->laravel))->toEqual([
+        [],
+        new LogReadDto('laravel', '2026-11-05', '2026-11-05', oldestDay: '2026-11-03', incomplete: false, readBackTo: null, next: null),
+    ]);
+});
+
+it('tells the oldest day from the first time in the oldest file of the source', function (string $source, string $oldestFile, string $oldestLines, string $newestFile, string $newestLine, string $oldestDay): void {
+    writeLogFile($this->logDirectory, $oldestFile, [$oldestLines]);
+    writeLogFile($this->logDirectory, $newestFile, [$newestLine]);
+    $logSource = match ($source) {
+        'laravel' => $this->laravel,
+        'horizon' => $this->horizon,
+        default => $this->server,
+    };
+
+    expect(readLogRecords($logSource)[1]->oldestDay)->toBe($oldestDay);
+})->with([
+    'a daily log, with a line above its first record' => [
+        'laravel',
+        'laravel-2026-11-02.log', "a line above the first record\n".monologLogRecord('2026-11-02 00:00:01', 'INFO', 'Started'),
+        'laravel-2026-11-05.log', monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out'),
+        '2026-11-02',
+    ],
+    'the oldest backup' => [
+        'horizon',
+        'horizon.log.2', "   INFO  Horizon started successfully.\n  2026-11-01 08:00:00 App\\Jobs\\SendMailJob ........ RUNNING\n",
+        'horizon.log', "  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ RUNNING\n",
+        '2026-11-01',
+    ],
+    'an access log, at its first handled request' => [
+        'server',
+        'server.log.1', "   INFO  Server running on [http://0.0.0.0:8010].\n".accessLogLine('2026-11-03 08:00:00').accessLogLine('2026-11-04 08:00:00'),
+        'server.log', accessLogLine('2026-11-05 08:00:00'),
+        '2026-11-03',
+    ],
+]);
+
+it('leaves the oldest day out while the oldest file tells no time', function (bool $accessLog, string $file, string $line): void {
+    writeLogFile($this->logDirectory, $file, [$line]);
+
+    expect(readLogRecords($accessLog ? $this->server : $this->horizon)[1]->oldestDay)->toBeNull();
+})->with([
+    'a console log' => [false, 'horizon.log', "   INFO  Horizon started successfully.\n"],
+    'an access log without a handled request' => [true, 'server.log', "   INFO  Server running on [http://0.0.0.0:8010].\n"],
+]);
+
+it('reads every day the source still holds over the whole log', function (): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-02.log', [monologLogRecord('2026-11-02 10:00:00', 'ERROR', 'Mail timed out')]);
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out')]);
+
+    [$records, $read] = readLogRecords($this->laravel, period: LogPeriod::wholeLog());
+
+    expect(logRecordTimes($records))->toBe(['2026-11-05 10:00:00', '2026-11-02 10:00:00'])
+        ->and([$read->from, $read->until])->toBe(['2026-11-02', '2026-11-05']);
+});
+
+it('reads today alone over the whole log while the source tells no time', function (): void {
+    writeLogFile($this->logDirectory, 'horizon.log', ["   INFO  Horizon started successfully.\n"]);
+
+    expect(readLogRecords($this->horizon, period: LogPeriod::wholeLog())[1])
+        ->toEqual(new LogReadDto('horizon', '2026-11-05', '2026-11-05', oldestDay: null, incomplete: false, readBackTo: null, next: null));
+});
+
+it('says which config key to check when the source has no file at all', function (): void {
+    readLogRecords($this->horizon);
+})->throws(UnreadableLogException::class, 'No log file of horizon exists yet. Check mcp-ops.sources.horizon.path.');
+
+it('names the file it may not read and the config key to check', function (string $file): void {
+    writeLogFile($this->logDirectory, 'horizon.log.1', ["  2026-11-04 10:00:00 App\\Jobs\\SendMailJob ........ RUNNING\n"]);
+    writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ RUNNING\n"]);
+    chmod($this->logDirectory.'/'.$file, 0o000);
+
+    expect(fn (): array => readLogRecords($this->horizon, from: '2026-11-04'))
+        ->toThrow(UnreadableLogException::class, "The application may not read {$file} of horizon. Check the file permissions or mcp-ops.sources.horizon.path.");
+})->with([
+    'the oldest file' => 'horizon.log.1',
+    'a file of the period' => 'horizon.log',
+]);

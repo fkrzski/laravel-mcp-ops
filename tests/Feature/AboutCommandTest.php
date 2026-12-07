@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+use Fkrzski\LaravelMcpOps\Console\AboutSection;
+use Illuminate\Support\Composer;
+use Illuminate\Support\Facades\Artisan;
+
+mutates(AboutSection::class);
+
+// `about` shells out to `composer -V` on every call.
+beforeEach(function (): void {
+    app()->instance('composer', Mockery::mock(Composer::class, ['getVersion' => '2.8.0']));
+});
+
+/**
+ * @return array<string, string>
+ */
+function mcpOpsAboutSection(): array
+{
+    Artisan::call('about', ['--json' => true]);
+
+    /** @var array<string, array<string, string>> $output */
+    $output = json_decode(Artisan::output(), true, 512, JSON_THROW_ON_ERROR);
+
+    return $output['mcp_ops'] ?? [];
+}
+
+it('renders the section under its own heading', function (): void {
+    Artisan::call('about', ['--only' => 'mcp_ops']);
+
+    expect(Artisan::output())
+        ->toContain('Mcp Ops')
+        ->toContain('Log sources')
+        ->not->toContain('Application Name');
+});
+
+it('shows the default config', function (): void {
+    expect(mcpOpsAboutSection())->toBe([
+        'tools' => 'log-entries, exceptions, schedule, health, queues, requests',
+        'ability' => 'none',
+        'log_sources' => 'laravel (monolog, 0 backups)',
+        'schedule_source' => 'none',
+        'masks' => 'secrets, emails, ip_addresses, user_ids, sql_values, call_arguments',
+    ]);
+});
+
+it('shows the ability, the sources and the masks configured', function (): void {
+    config([
+        'mcp-ops.ability' => 'read-logs',
+        'mcp-ops.sources' => [
+            'laravel' => ['format' => 'monolog', 'path' => '/var/log/laravel.log', 'rotation' => 'daily'],
+            'horizon' => ['format' => 'console', 'path' => '/var/log/horizon.log', 'backups' => 5],
+            'server' => ['format' => 'access', 'path' => '/var/log/server.log', 'backups' => 5],
+        ],
+        'mcp-ops.schedule.source' => 'horizon',
+        'mcp-ops.masks' => ['emails' => false, 'ip_addresses' => false, 'user_ids' => false, 'sql_values' => false, 'call_arguments' => false],
+        'mcp-ops.custom_masks' => ['~a~' => 'b'],
+    ]);
+
+    expect(mcpOpsAboutSection())->toBe([
+        'tools' => 'log-entries, exceptions, schedule, health, queues, requests',
+        'ability' => 'read-logs',
+        'log_sources' => 'laravel (monolog, daily), horizon (console, 5 backups), server (access, 5 backups)',
+        'schedule_source' => 'horizon',
+        'masks' => 'secrets, 1 custom',
+    ]);
+});
+
+it('marks a tool switched off', function (): void {
+    config(['mcp-ops.tools.log-entries' => false]);
+
+    expect(mcpOpsAboutSection()['tools'])->toBe('log-entries (off), exceptions, schedule, health, queues, requests');
+});
+
+it('says when no mask applies', function (): void {
+    config(['mcp-ops.masks' => array_fill_keys(['secrets', 'emails', 'ip_addresses', 'user_ids', 'sql_values', 'call_arguments'], false)]);
+
+    expect(mcpOpsAboutSection()['masks'])->toBe('none');
+});

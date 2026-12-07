@@ -1,0 +1,16 @@
+# Normalize line endings on checkin, force LF on checkout
+* text=auto eol=lf
+
+# GitHub language stats: hide tests, surface src
+/tests             linguist-vendored
+/src               linguist-detectable
+
+# Exclude from `composer install --prefer-dist` archives
+/tests             export-ignore
+.editorconfig      export-ignore
+.gitattributes     export-ignore
+.gitignore         export-ignore
+phpstan.neon.dist  export-ignore
+phpunit.xml.dist   export-ignore
+rector.php         export-ignore
+README.md          export-ignore

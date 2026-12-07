@@ -1,0 +1,49 @@
+{
+    "name": "requests",
+    "title": "Requests Tool",
+    "description": "Groups the requests the web server of this application answered over a period by the route that took them, from its access log: for each route and method, how many requests it got, how many ended in 2xx, 3xx, 4xx and 5xx and in each exact status from 400, how long they took at p50, p95 and the slowest, and how large their responses were at p50 and the largest. The requests no route takes come in two groups, below and from status 400. Start here to find slow routes and server errors, then read the errors of the same days with exceptions. It never returns the addresses, headers or query strings of the requests.",
+    "inputSchema": {
+        "properties": {
+            "source": {
+                "description": "Which access log to read.",
+                "default": "server",
+                "enum": [
+                    "server",
+                    "proxy"
+                ],
+                "type": "string"
+            },
+            "from": {
+                "description": "First day to count, Y-m-d. Defaults to until. meta.oldestDay tells the oldest day the log still holds.",
+                "type": "string"
+            },
+            "until": {
+                "description": "Last day to count, Y-m-d, counted whole. Defaults to today.",
+                "type": "string"
+            },
+            "sort": {
+                "description": "p95 lists the slowest groups first, count the busiest, errors the ones with the most 5xx.",
+                "default": "p95",
+                "enum": [
+                    "p95",
+                    "count",
+                    "errors"
+                ],
+                "type": "string"
+            },
+            "limit": {
+                "description": "Most groups to list; totalGroups tells how many the period holds. Counting stops after reading 128 MB of log, and meta.incomplete then says so.",
+                "default": 20,
+                "minimum": 1,
+                "maximum": 100,
+                "type": "integer"
+            }
+        },
+        "type": "object"
+    },
+    "annotations": {
+        "title": "Requests Tool",
+        "readOnlyHint": true,
+        "idempotentHint": true
+    }
+}

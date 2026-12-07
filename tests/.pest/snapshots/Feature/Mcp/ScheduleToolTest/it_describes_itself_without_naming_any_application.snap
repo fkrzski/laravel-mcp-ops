@@ -1,0 +1,14 @@
+{
+    "name": "schedule",
+    "title": "Schedule Tool",
+    "description": "Lists the tasks of the scheduler of this application: what each one runs, its cron expression, when it runs next, and its last run as the log of the scheduler tells it, with whether it failed and how long it took. Marks the tasks that are late or that the log never saw run. Start here to find out whether a scheduled task ran, then read the log of the scheduler with log-entries.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {}
+    },
+    "annotations": {
+        "title": "Schedule Tool",
+        "readOnlyHint": true,
+        "idempotentHint": true
+    }
+}
