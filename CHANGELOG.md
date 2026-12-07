@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to `laravel-mcp-ops` will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `log-entries` (`LogEntriesTool`) pages through the `monolog` and `console` log sources newest first, by period, level and phrase, with stack traces cut to the app's own frames. A `nextCursor` picks up where a page stopped.
+- `exceptions` (`ExceptionsTool`) groups the errors of a `monolog` source by exception class and first frame outside `vendor/`, counted per day, or per hour over a single day, with the newest entry of each group.
+- `schedule` (`ScheduleTool`) lists the scheduled tasks with their next run and their last run in the log of `schedule:run`, and marks those that are `late` or `never_seen`.
+- `health` (`HealthTool`) tells whether the app, its disk, cache stores, OPcache and queues are in order, and warns about what is not, such as debug mode in production or a job waiting too long.
+- `queues` (`QueuesTool`) reads the status of Horizon, its failed jobs and its metrics, never the arguments of a job.
+- `requests` (`RequestsTool`) groups the access log of Caddy or FrankenPHP by route, with statuses, p50, p95 and slowest times and response sizes. It never returns the addresses, headers or query strings of the requests.
+- `triage` (`TriagePrompt`) and `after-deploy` (`AfterDeployPrompt`) walk an agent through the tools it may call, for one day or since a deploy.
+- `OpsServer` serves every tool and prompt. The package registers no routes, so the app serves it behind its own authentication.
+- Every tool masks secrets, e-mail addresses, IP addresses, user IDs, SQL values and call arguments in what it returns. `mcp-ops.masks` turns a mask off and `mcp-ops.custom_masks` adds regexes of your own.
+- `mcp-ops.ability` limits the tools to a Gate ability, `mcp-ops.tools` turns single tools off and `mcp-ops.limits` caps the size of every answer.
+- `mcp-ops:install` publishes `config/mcp-ops.php`, and `php artisan about` shows what the package sees in an `Mcp Ops` section.
+
+[Unreleased]: https://github.com/fkrzski/laravel-mcp-ops/commits/master
