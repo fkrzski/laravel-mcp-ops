@@ -1,0 +1,92 @@
+name: TIA Baseline
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+# Records the test impact analysis dependency graph for master and publishes it
+# as an artifact. Contributors pick it up with `pest --tia --baselined`, so a
+# fresh clone replays from master's graph instead of recording its own from a
+# cold full run. Nothing in CI consumes this — the gating workflows pass --ci
+# and always run the whole suite.
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+
+    name: Record TIA baseline P8.5
+
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # TIA anchors the graph to the commit it was recorded at and diffs
+        # against it later; a shallow clone has nothing to diff.
+        fetch-depth: 0
+
+    - name: Setup extension cache
+      id: extcache
+      uses: shivammathur/cache-extensions@695b1b465eba861efe67cbbc31252c27f5ed253d # 1.15.11
+      with:
+        php-version: 8.5
+        extensions: dom, mbstring, zip, fileinfo, pcov
+        key: php-extensions-v1
+
+    - name: Cache extensions
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.extcache.outputs.dir }}
+        key: ${{ steps.extcache.outputs.key }}
+        restore-keys: ${{ steps.extcache.outputs.key }}
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      with:
+        php-version: 8.5
+        extensions: dom, mbstring, zip, fileinfo
+        coverage: pcov
+
+    - name: Get Composer cache directory
+      id: composer-cache
+      shell: bash
+      run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+    - name: Cache dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: dependencies-php-8.5-os-ubuntu-latest-version-prefer-stable-composer-${{ hashFiles('composer.json') }}
+        restore-keys: dependencies-php-8.5-os-ubuntu-latest-version-prefer-stable-composer-
+
+    - name: Install Composer dependencies
+      run: composer update --prefer-stable --no-interaction --prefer-dist
+
+    # No --ci here: that flag is what turns TIA off, and this job exists to
+    # record it. --fresh keeps the graph a product of this commit alone.
+    - name: Record baseline graph
+      run: vendor/bin/pest --tia --fresh
+
+    - name: Record baseline coverage
+      run: vendor/bin/pest --tia --coverage
+
+    - name: Collect baseline assets
+      id: baseline
+      run: |
+        dir="$(vendor/bin/pest --baseline | tail -1 | tr -d '\r')"
+        test -f "$dir/graph.json" || { echo "no graph recorded at $dir"; exit 1; }
+        test -f "$dir/coverage.bin.gz" || { echo "no coverage cache recorded at $dir"; exit 1; }
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+    # Artifact name and asset names are the contract pest --baselined looks for.
+    - name: Publish baseline
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: pest-tia-baseline
+        path: |
+          ${{ steps.baseline.outputs.dir }}/graph.json
+          ${{ steps.baseline.outputs.dir }}/coverage.bin.gz
+        if-no-files-found: error
+        retention-days: 30
