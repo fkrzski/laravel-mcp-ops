@@ -1,7 +1,7 @@
 {
     "name": "fkrzski/laravel-mcp-ops",
-    "description": "Read-only diagnostic MCP tools for a Laravel app — starting with paged, masked log entries.",
-    "keywords": ["php", "laravel", "mcp", "logs", "diagnostics"],
+    "description": "Read-only MCP tools that let an AI agent diagnose a Laravel app — log entries, exceptions, scheduled tasks, health, Horizon queues and requests, with personal data masked.",
+    "keywords": ["php", "laravel", "mcp", "ai", "logs", "diagnostics", "monitoring", "horizon"],
     "license": "MIT",
     "authors": [
         {
