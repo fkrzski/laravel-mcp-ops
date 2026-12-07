@@ -1,0 +1,151 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        php: [8.5, 8.6]
+        dependency-version: [prefer-lowest, prefer-stable]
+        include:
+          - os: ubuntu-latest
+            parallel: '--parallel'
+          - os: macos-latest
+            parallel: '--parallel'
+          # Windows locks bootstrap/cache/services.php across paratest workers,
+          # causing flaky rename() "Access is denied" errors. Run serially there.
+          - os: windows-latest
+            parallel: ''
+          # pcov doesn't build on PHP 8.6 yet (krakjoe/pcov#134), so the coverage gate stays on 8.5.
+          - php: 8.5
+            coverage: pcov
+            gate: '--coverage --exactly=100'
+          - php: 8.6
+            coverage: none
+            gate: ''
+
+    name: Tests P${{ matrix.php }} - ${{ matrix.os }} - ${{ matrix.dependency-version }}
+
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Setup extension cache
+      id: extcache
+      uses: shivammathur/cache-extensions@695b1b465eba861efe67cbbc31252c27f5ed253d # 1.15.11
+      with:
+        php-version: ${{ matrix.php }}
+        extensions: dom, mbstring, zip, fileinfo${{ matrix.coverage == 'pcov' && ', pcov' || '' }}
+        key: php-extensions-v1
+
+    - name: Cache extensions
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.extcache.outputs.dir }}
+        key: ${{ steps.extcache.outputs.key }}
+        restore-keys: ${{ steps.extcache.outputs.key }}
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      with:
+        php-version: ${{ matrix.php }}
+        extensions: dom, mbstring, zip, fileinfo
+        coverage: ${{ matrix.coverage }}
+
+    - name: Get Composer cache directory
+      id: composer-cache
+      shell: bash
+      run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+    - name: Cache dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: dependencies-php-${{ matrix.php }}-os-${{ matrix.os }}-version-${{ matrix.dependency-version }}-composer-${{ hashFiles('composer.json') }}
+        restore-keys: dependencies-php-${{ matrix.php }}-os-${{ matrix.os }}-version-${{ matrix.dependency-version }}-composer-
+
+    - name: Install Composer dependencies
+      run: composer update --${{ matrix.dependency-version }} --no-interaction --prefer-dist
+
+    - name: Unit Tests
+      run: vendor/bin/pest --ci ${{ matrix.parallel }} ${{ matrix.gate }}
+
+  mutation:
+    runs-on: ubuntu-latest
+
+    name: Mutation Tests P8.5
+
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # A pull request checks out its merge commit, whose first parent is the base branch.
+        fetch-depth: 2
+
+    - name: Setup extension cache
+      id: extcache
+      uses: shivammathur/cache-extensions@695b1b465eba861efe67cbbc31252c27f5ed253d # 1.15.11
+      with:
+        php-version: 8.5
+        extensions: dom, mbstring, zip, fileinfo, pcov
+        key: php-extensions-v1
+
+    - name: Cache extensions
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.extcache.outputs.dir }}
+        key: ${{ steps.extcache.outputs.key }}
+        restore-keys: ${{ steps.extcache.outputs.key }}
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+      with:
+        php-version: 8.5
+        extensions: dom, mbstring, zip, fileinfo
+        coverage: pcov
+
+    - name: Get Composer cache directory
+      id: composer-cache
+      shell: bash
+      run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+    - name: Cache dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: dependencies-php-8.5-os-ubuntu-latest-version-prefer-stable-composer-${{ hashFiles('composer.json') }}
+        restore-keys: dependencies-php-8.5-os-ubuntu-latest-version-prefer-stable-composer-
+
+    - name: Install Composer dependencies
+      run: composer update --prefer-stable --no-interaction --prefer-dist
+
+    # Pull requests mutate only what they touch; master still runs everything after the merge.
+    - name: Mutation Scope
+      id: scope
+      if: github.event_name == 'pull_request'
+      run: |
+        classes=$(php .github/scripts/mutation-scope.php HEAD^1 HEAD)
+        echo "classes=$classes" >> $GITHUB_OUTPUT
+
+    - name: Mutation Tests
+      if: steps.scope.outputs.classes != 'none'
+      env:
+        CLASSES: ${{ steps.scope.outputs.classes }}
+      run: |
+        if [ -z "$CLASSES" ] || [ "$CLASSES" = all ]; then
+          composer test:mutate -- --ci
+        else
+          composer test:mutate -- --ci "--class=$CLASSES" --ignore-min-score-on-zero-mutations
+        fi
