@@ -43,7 +43,7 @@ it('loads the tasks of the command route files, which only the console kernel lo
         Schedule::command('queue:prune-failed', ['--hours' => 720])->daily();
         Schedule::command(Tests\Fixtures\SendReportsCommand::class)->dailyAt('03:00');
         Schedule::command(Tests\Fixtures\PruneCartsCommand::class)->everyFiveMinutes();
-        Schedule::exec('node '.base_path('scripts/report.js'))->weekly();
+        Schedule::exec('node '.base_path().'/scripts/report.js')->weekly();
         Schedule::call(static fn (): null => null)->name('Prune [stale] carts')->everyTenMinutes();
         Schedule::call(static fn (): null => null)->everyFifteenMinutes();
         Schedule::job('Acme\Jobs\SendNewsletterJob')->daily();
@@ -51,12 +51,12 @@ it('loads the tasks of the command route files, which only the console kernel lo
 
     expect(app(Schedule::class)->events())->toBeEmpty()
         ->and(loadScheduledEvents())->toEqual([
-            scheduledEvent("'artisan' inspire", description: 'Show a quote', command: 'php artisan inspire', expression: '0 * * * *'),
-            scheduledEvent("'artisan' queue:prune-failed --hours=720", command: 'php artisan queue:prune-failed --hours=720', expression: '0 0 * * *'),
-            scheduledEvent("'artisan' reports:send", description: 'Send the daily reports', command: 'php artisan reports:send', expression: '0 3 * * *'),
-            scheduledEvent("'artisan' carts:prune", command: 'php artisan carts:prune', expression: '*/5 * * * *'),
+            scheduledEvent(artisanLogKey('inspire'), description: 'Show a quote', command: 'php artisan inspire', expression: '0 * * * *'),
+            scheduledEvent(artisanLogKey('queue:prune-failed --hours=720'), command: 'php artisan queue:prune-failed --hours=720', expression: '0 0 * * *'),
+            scheduledEvent(artisanLogKey('reports:send'), description: 'Send the daily reports', command: 'php artisan reports:send', expression: '0 3 * * *'),
+            scheduledEvent(artisanLogKey('carts:prune'), command: 'php artisan carts:prune', expression: '*/5 * * * *'),
             // The console makes the paths in its lines relative to the application.
-            scheduledEvent('node scripts/report.js', command: 'node '.base_path('scripts/report.js'), expression: '0 0 * * 0'),
+            scheduledEvent('node scripts/report.js', command: 'node '.base_path().'/scripts/report.js', expression: '0 0 * * 0'),
             scheduledEvent('Prune [stale] carts', description: 'Prune [stale] carts', expression: '*/10 * * * *'),
             scheduledEvent('Callback', description: 'Callback', expression: '*/15 * * * *'),
             scheduledEvent('Acme\Jobs\SendNewsletterJob', description: 'Acme\Jobs\SendNewsletterJob', expression: '0 0 * * *'),
@@ -71,7 +71,7 @@ it('keeps the flags of each task', function (): void {
         PHP);
 
     expect(loadScheduledEvents())->toEqual([
-        scheduledEvent("'artisan' reports:send", command: 'php artisan reports:send', withoutOverlapping: true, onOneServer: true, inBackground: true, environments: ['production', 'staging']),
+        scheduledEvent(artisanLogKey('reports:send'), command: 'php artisan reports:send', withoutOverlapping: true, onOneServer: true, inBackground: true, environments: ['production', 'staging']),
     ]);
 });
 
@@ -109,7 +109,7 @@ it('builds its Schedule as the application does', function (): void {
         $schedule->command('package:sync')->daily();
     });
 
-    expect(loadScheduledEvents())->toEqual([scheduledEvent("'artisan' package:sync", command: 'php artisan package:sync', expression: '0 0 * * *', timezone: 'Asia/Tokyo')])
+    expect(loadScheduledEvents())->toEqual([scheduledEvent(artisanLogKey('package:sync'), command: 'php artisan package:sync', expression: '0 0 * * *', timezone: 'Asia/Tokyo')])
         ->and($hooks)->toBe(1);
 });
 
@@ -128,7 +128,7 @@ it('loads the tasks once per process, so an Octane worker never loads them twice
 
     ScheduleLoaderService::flush();
 
-    expect(loadScheduledEvents())->toEqual([scheduledEvent("'artisan' carts:prune", command: 'php artisan carts:prune')]);
+    expect(loadScheduledEvents())->toEqual([scheduledEvent(artisanLogKey('carts:prune'), command: 'php artisan carts:prune')]);
 });
 
 it('leaves no Schedule behind when the application had none', function (): void {
@@ -146,7 +146,7 @@ it('puts back the Schedule the application had, untouched', function (): void {
     $applicationSchedule = app(Schedule::class);
     ScheduleFacade::command('own:task');
 
-    expect(loadScheduledEvents())->toEqual([scheduledEvent("'artisan' reports:send", command: 'php artisan reports:send')])
+    expect(loadScheduledEvents())->toEqual([scheduledEvent(artisanLogKey('reports:send'), command: 'php artisan reports:send')])
         ->and(app(Schedule::class))->toBe($applicationSchedule)
         ->and(ScheduleFacade::getFacadeRoot())->toBe($applicationSchedule)
         ->and($applicationSchedule->events())->toHaveCount(1);
@@ -159,7 +159,7 @@ it('leaves the commands of the console kernel as they were', function (): void {
         PHP);
     $commands = kernelCommands();
 
-    expect(loadScheduledEvents())->toEqual([scheduledEvent("'artisan' reports:send", command: 'php artisan reports:send', expression: '0 0 * * *')])
+    expect(loadScheduledEvents())->toEqual([scheduledEvent(artisanLogKey('reports:send'), command: 'php artisan reports:send', expression: '0 0 * * *')])
         ->and(kernelCommands())->toBe($commands);
 });
 

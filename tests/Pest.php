@@ -12,6 +12,7 @@ use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
 use Fkrzski\LaravelMcpOps\Services\Logs\MonologRecordService;
 use Fkrzski\LaravelMcpOps\Services\Queues\QueueService;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
+use Illuminate\Console\Application as ConsoleApplication;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Foundation\Console\Kernel;
 use Illuminate\Support\Arr;
@@ -29,6 +30,9 @@ use Tests\Fixtures\ArrayHorizonHeartbeats;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)->in('Unit', 'Feature');
+
+// Arch tests run no package code, so the mutation run leaves them out: they kill no mutant and can outlast its time limit.
+pest()->group('arch')->in('Arch');
 
 pest()->tia()
     ->locally()
@@ -94,11 +98,11 @@ function logLimits(?int $pageCharacters = null, ?int $scanBytes = null, ?int $en
 }
 
 /**
- * The monolog record module of an application in /app, with every mask on unless the test hands its own.
+ * The monolog record module of an application in /app unless the test moves it, with every mask on unless the test hands its own.
  */
-function monologRecordService(?LogLimits $limits = null, ?LogRedactionService $redaction = null): MonologRecordService
+function monologRecordService(?LogLimits $limits = null, ?LogRedactionService $redaction = null, string $basePath = '/app'): MonologRecordService
 {
-    return new MonologRecordService($redaction ?? new LogRedactionService(MaskEnum::cases(), []), $limits ?? logLimits(), '/app');
+    return new MonologRecordService($redaction ?? new LogRedactionService(MaskEnum::cases(), []), $limits ?? logLimits(), $basePath);
 }
 
 /**
@@ -246,6 +250,14 @@ function scheduleRunLine(string $time, string $logKey, ?string $result = 'DONE',
     $line = "  {$time} Running [{$logKey}]".($inBackground ? ' in background' : '').' ';
 
     return $result === null ? $line : $line.str_repeat('.', 12)." {$duration} {$result}\n";
+}
+
+/**
+ * What schedule:run writes for an artisan command, which the console quotes in double quotes on Windows.
+ */
+function artisanLogKey(string $command): string
+{
+    return ConsoleApplication::artisanBinary().' '.$command;
 }
 
 /**

@@ -21,6 +21,7 @@ use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
 use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\ProcessUtils;
 
 mutates(ScheduleService::class);
 
@@ -73,11 +74,11 @@ it('tells every task its next run and its newest run in the log', function (): v
         Schedule::call(static fn (): null => null)->name('Prune [stale] carts')->everyFiveMinutes();
         PHP);
     writeLogFile($this->logDirectory, 'cron.log.1', [
-        scheduleRunLine('2026-11-05 10:00:01', "'artisan' horizon:snapshot", duration: '1s'),
+        scheduleRunLine('2026-11-05 10:00:01', artisanLogKey('horizon:snapshot'), duration: '1s'),
     ]);
     writeLogFile($this->logDirectory, 'cron.log', [
         "\n   INFO  Running scheduled tasks.\n\n",
-        scheduleRunLine('2026-11-05 11:00:02', "'artisan' horizon:snapshot", duration: '1m 3s'),
+        scheduleRunLine('2026-11-05 11:00:02', artisanLogKey('horizon:snapshot'), duration: '1m 3s'),
         "  ⇂ Snapshot the queues\n",
         scheduleRunLine('2026-11-05 11:55:00', 'Prune [stale] carts', 'FAIL', '512.30ms'),
     ]);
@@ -95,11 +96,11 @@ it('tells every task its next run and its newest run in the log', function (): v
 it('matches a task by the command line and the paths the console writes', function (): void {
     scheduleRoutes($this->logDirectory, <<<'PHP'
         Schedule::command('model:prune', ['--model' => ['Acme\Models\Cart', 'Acme\Models\Order']]);
-        Schedule::exec('node '.base_path('scripts/report.js'));
+        Schedule::exec('node '.base_path().'/scripts/report.js');
         Schedule::call(static fn (): null => null)->name('2026');
         PHP);
     writeLogFile($this->logDirectory, 'cron.log', [
-        scheduleRunLine('2026-11-05 11:59:01', "'artisan' model:prune --model='Acme\Models\Cart' --model='Acme\Models\Order'"),
+        scheduleRunLine('2026-11-05 11:59:01', artisanLogKey(sprintf('model:prune --model=%s --model=%s', ProcessUtils::escapeArgument('Acme\Models\Cart'), ProcessUtils::escapeArgument('Acme\Models\Order')))),
         scheduleRunLine('2026-11-05 11:59:02', 'node scripts/report.js'),
         scheduleRunLine('2026-11-05 11:59:03', '2026'),
     ]);
@@ -110,7 +111,7 @@ it('matches a task by the command line and the paths the console writes', functi
 it('tells a late task from one on time and one never seen', function (string $lastRun, int $toleranceMinutes, TaskStatusEnum $status): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-05 12:05:00'));
     scheduleRoutes($this->logDirectory, "Schedule::command('reports:send')->hourly();");
-    writeLogFile($this->logDirectory, 'cron.log', [scheduleRunLine($lastRun, "'artisan' reports:send")]);
+    writeLogFile($this->logDirectory, 'cron.log', [scheduleRunLine($lastRun, artisanLogKey('reports:send'))]);
 
     expect(readSchedule($this->logDirectory, toleranceMinutes: $toleranceMinutes)->tasks[0]->status)->toBe($status);
 })->with([
@@ -123,14 +124,14 @@ it('tells a late task from one on time and one never seen', function (string $la
 
 it('marks a task the log never saw', function (): void {
     scheduleRoutes($this->logDirectory, "Schedule::command('reports:send')->hourly();");
-    writeLogFile($this->logDirectory, 'cron.log', [scheduleRunLine('2026-11-05 11:00:00', "'artisan' carts:prune")]);
+    writeLogFile($this->logDirectory, 'cron.log', [scheduleRunLine('2026-11-05 11:00:00', artisanLogKey('carts:prune'))]);
 
     expect(scheduleRuns(readSchedule($this->logDirectory)))->toEqual([[null, TaskStatusEnum::NeverSeen]]);
 });
 
 it('never marks a task late whose runs it cannot judge', function (string $definition, string $environment, bool $otherEnvironment, TaskStatusEnum $status): void {
     scheduleRoutes($this->logDirectory, "Schedule::command('reports:send')->hourly(){$definition};");
-    writeLogFile($this->logDirectory, 'cron.log', [scheduleRunLine('2026-11-04 11:00:00', "'artisan' reports:send")]);
+    writeLogFile($this->logDirectory, 'cron.log', [scheduleRunLine('2026-11-04 11:00:00', artisanLogKey('reports:send'))]);
 
     $task = readSchedule($this->logDirectory, environment: $environment)->tasks[0];
 
@@ -145,7 +146,7 @@ it('never marks a task late whose runs it cannot judge', function (string $defin
 it('reads the cron expression in the timezone of the task and tells the times in the one of the log', function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-05 03:30:00'));
     scheduleRoutes($this->logDirectory, "Schedule::command('reports:send')->dailyAt('04:00')->timezone('Europe/Warsaw');");
-    writeLogFile($this->logDirectory, 'cron.log', [scheduleRunLine('2026-11-05 03:00:01', "'artisan' reports:send")]);
+    writeLogFile($this->logDirectory, 'cron.log', [scheduleRunLine('2026-11-05 03:00:01', artisanLogKey('reports:send'))]);
 
     $task = readSchedule($this->logDirectory)->tasks[0];
 
@@ -167,8 +168,8 @@ it('masks the description and the command of a task', function (): void {
 
 it('reads every day the log still holds', function (): void {
     scheduleRoutes($this->logDirectory, "Schedule::command('reports:send')->daily();");
-    writeLogFile($this->logDirectory, 'cron-2026-11-03.log', [scheduleRunLine('2026-11-03 00:00:01', "'artisan' reports:send")]);
-    writeLogFile($this->logDirectory, 'cron-2026-11-05.log', ["  2026-11-05 00:00:01 Running ['artisan' carts:prune] 1s DONE\n"]);
+    writeLogFile($this->logDirectory, 'cron-2026-11-03.log', [scheduleRunLine('2026-11-03 00:00:01', artisanLogKey('reports:send'))]);
+    writeLogFile($this->logDirectory, 'cron-2026-11-05.log', ['  2026-11-05 00:00:01 Running ['.artisanLogKey('carts:prune')."] 1s DONE\n"]);
 
     $schedule = readSchedule($this->logDirectory, daily: true);
 
@@ -187,8 +188,8 @@ it('reads today alone while the log holds no time yet', function (): void {
 it('stops reading once every task was found', function (): void {
     scheduleRoutes($this->logDirectory, "Schedule::command('reports:send');");
     writeLogFile($this->logDirectory, 'cron.log', [
-        scheduleRunLine('2026-11-05 11:58:01', "'artisan' carts:prune"),
-        scheduleRunLine('2026-11-05 11:59:01', "'artisan' reports:send"),
+        scheduleRunLine('2026-11-05 11:58:01', artisanLogKey('carts:prune')),
+        scheduleRunLine('2026-11-05 11:59:01', artisanLogKey('reports:send')),
     ]);
 
     $schedule = readSchedule($this->logDirectory, limits: logLimits(scanBytes: 1));
@@ -197,7 +198,7 @@ it('stops reading once every task was found', function (): void {
 });
 
 it('lists no tasks while the application has none', function (): void {
-    writeLogFile($this->logDirectory, 'cron.log', [scheduleRunLine('2026-11-05 11:59:01', "'artisan' reports:send")]);
+    writeLogFile($this->logDirectory, 'cron.log', [scheduleRunLine('2026-11-05 11:59:01', artisanLogKey('reports:send'))]);
 
     expect(readSchedule($this->logDirectory)->tasks)->toBeEmpty();
 });

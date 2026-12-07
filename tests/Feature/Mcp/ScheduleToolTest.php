@@ -33,7 +33,7 @@ beforeEach(function (): void {
 
     writeLogFile($this->logDirectory, 'cron.log', [
         scheduleRunLine('2026-11-05 11:00:03', 'curl https://api.example.com/reports?token=SECRET123', 'FAIL', '1s'),
-        scheduleRunLine('2026-11-05 12:00:02', "'artisan' horizon:snapshot"),
+        scheduleRunLine('2026-11-05 12:00:02', artisanLogKey('horizon:snapshot')),
     ]);
 });
 

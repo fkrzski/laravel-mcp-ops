@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `log-entries` (`LogEntriesTool`) pages through the `monolog` and `console` log sources newest first, by period, level and phrase, with stack traces cut to the app's own frames. A `nextCursor` picks up where a page stopped.
 - `exceptions` (`ExceptionsTool`) groups the errors of a `monolog` source by exception class and first frame outside `vendor/`, counted per day, or per hour over a single day, with the newest entry of each group.
+- Stack traces logged on Windows read like any other: their paths come with slashes and relative to the application, and their vendor frames are cut.
 - `schedule` (`ScheduleTool`) lists the scheduled tasks with their next run and their last run in the log of `schedule:run`, and marks those that are `late` or `never_seen`.
 - `health` (`HealthTool`) tells whether the app, its disk, cache stores, OPcache and queues are in order, and warns about what is not, such as debug mode in production or a job waiting too long.
 - `queues` (`QueuesTool`) reads the status of Horizon, its failed jobs and its metrics, never the arguments of a job.

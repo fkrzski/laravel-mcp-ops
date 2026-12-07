@@ -95,7 +95,7 @@ it('tells the schedule tool the environment of the application', function (): vo
         'mcp-ops.schedule.source' => 'cron',
     ]);
     scheduleRoutes($directory, "Schedule::command('reports:send')->environments(['production']);");
-    writeLogFile($directory, 'cron.log', ["  2026-11-05 10:00:00 Running ['artisan' carts:prune] 1s DONE\n"]);
+    writeLogFile($directory, 'cron.log', ['  2026-11-05 10:00:00 Running ['.artisanLogKey('carts:prune')."] 1s DONE\n"]);
 
     $task = app(ScheduleService::class)->schedule()->tasks[0];
     File::deleteDirectory($directory);
