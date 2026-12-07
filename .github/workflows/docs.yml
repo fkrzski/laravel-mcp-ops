@@ -1,0 +1,58 @@
+name: Docs
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [master]
+    paths:
+      - 'docs/**'
+      - 'CHANGELOG.md'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'CHANGELOG.md'
+      - '.github/workflows/docs.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    name: Validate docs - ubuntu-latest
+
+    steps:
+
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Setup Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+
+    # Validates docs/ frontmatter, markdownlint rules, internal links, allowed
+    # MDX components and _meta.json, and CHANGELOG.md against Keep a Changelog,
+    # all against the shared contract. Exits non-zero on any violation.
+    # Bumped by hand: Dependabot doesn't see npx calls.
+    - name: Validate docs
+      run: npx --yes @fkrzski/docs-schema@0.5.0 docs
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: validate
+    if: github.event_name == 'release'
+
+    name: Trigger docs deploy
+
+    steps:
+
+    # The docs site rebuilds every project's docs/ afresh, so a release only has
+    # to signal it; the hook URL is a secret, one per project.
+    - name: Trigger docs deploy
+      env:
+        DOCS_DEPLOY_HOOK: ${{ secrets.DOCS_DEPLOY_HOOK }}
+      run: curl -fsS -X POST "$DOCS_DEPLOY_HOOK"
