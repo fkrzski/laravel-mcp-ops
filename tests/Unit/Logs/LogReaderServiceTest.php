@@ -18,6 +18,7 @@ use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use Illuminate\Support\Facades\File;
 use Monolog\Level;
+use Tests\Fixtures\PassThroughStream;
 
 mutates(LogReaderService::class);
 
@@ -266,6 +267,23 @@ it('reads a record that the boundary between two reads of the file cuts through'
     ]);
 });
 
+it('reads a file served by a stream wrapper, which hands over 8 KB a read, as it reads the plain file', function (): void {
+    $times = array_map(static fn (int $index): string => sprintf('2026-11-05 10:%02d:%02d', intdiv($index, 60), $index % 60), range(0, 399));
+    writeLogFile($this->logDirectory, 'worker.log', array_map(
+        static fn (int $index, string $time): string => monologLogRecord($time, 'ERROR', 'Mail timed out '.str_repeat('x', 3_000 + $index * 7)),
+        array_keys($times),
+        $times,
+    ));
+    $plain = new LogSource('worker', LogFormatEnum::Monolog, $this->logDirectory.'/worker.log', daily: false, backups: 0);
+    $wrapped = new LogSource('worker', LogFormatEnum::Monolog, PassThroughStream::path($this->logDirectory.'/worker.log'), daily: false, backups: 0);
+    $limits = logLimits(scanBytes: 500_000);
+
+    $reads = readLogRecordsToTheEnd($wrapped, $limits);
+
+    expect($reads)->toEqual(readLogRecordsToTheEnd($plain, $limits))
+        ->and(logRecordTimes(array_merge(...array_column($reads, 0))))->toBe(array_reverse($times));
+});
+
 it('reads the newest record before its line is ended', function (): void {
     writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [
         monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out'),
@@ -378,6 +396,21 @@ it('refuses a cursor past the end of its file, which was cut short since', funct
 
     expect(fn (): array => readLogRecords($this->horizon, cursor: $read->next))
         ->toThrow(InvalidLogCursorException::class, 'The file the cursor points at is shorter than when the cursor was made. Start again without it.');
+});
+
+it('stops at a file that got shorter while it was read, as copytruncate leaves it', function (): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [
+        monologLogRecord('2026-11-05 10:00:00', 'ERROR', str_repeat('x', LogReaderService::READ_BYTES)),
+        monologLogRecord('2026-11-05 10:00:01', 'ERROR', 'Mail timed out'),
+    ]);
+    $copytruncate = function (): ReadStepEnum {
+        File::put($this->logDirectory.'/laravel-2026-11-05.log', '');
+
+        return ReadStepEnum::Continue;
+    };
+
+    expect(fn (): LogReadDto => new LogReaderService(logLimits(), monologRecordService())->read($this->laravel, LogPeriod::fromInput('2026-11-05', '2026-11-05'), null, $copytruncate))
+        ->toThrow(UnreadableLogException::class, 'laravel-2026-11-05.log got shorter while it was read, through copytruncate or a truncation. Read it again.');
 });
 
 it('starts the next page with the newest record of the file when onRecord stopped before it', function (): void {

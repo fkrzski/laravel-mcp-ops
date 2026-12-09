@@ -353,7 +353,7 @@ final readonly class LogReaderService
             $read = min(self::READ_BYTES, $position);
             $position -= $read;
             $handle->fseek($position);
-            $unread = $handle->fread($read).$unread;
+            $unread = $this->block($handle, $read).$unread;
             $cut = strlen($unread);
 
             // A newline before the last byte of the line ends the line above it, so the line after that newline is whole.
@@ -370,6 +370,25 @@ final readonly class LogReaderService
         if ($unread !== '') {
             yield [0, $lineEnd, rtrim($unread, "\r\n")];
         }
+    }
+
+    /**
+     * The next length bytes of the file, in as many reads as it takes: a stream other than a plain file, such as one a stream wrapper serves, hands over 8 KB a read.
+     */
+    private function block(SplFileObject $handle, int $length): string
+    {
+        $block = '';
+
+        while (strlen($block) < $length) {
+            $filled = strlen($block);
+            $block .= $handle->fread($length - $filled);
+
+            if (strlen($block) === $filled) {
+                throw UnreadableLogException::shortened($handle->getFilename());
+            }
+        }
+
+        return $block;
     }
 
     /**
