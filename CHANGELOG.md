@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `OpsServer` answers `initialize` with the version of the package Composer installed, such as `dev-master` for an install from a branch. It reads it through `composer-runtime-api` `^2.2`, so the package needs Composer 2.2 or newer ([#4](https://github.com/fkrzski/laravel-mcp-ops/issues/4)).
+
 ## [0.1.0] - 2026-12-07
 
 ### Added
