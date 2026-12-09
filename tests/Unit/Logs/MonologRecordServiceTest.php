@@ -189,6 +189,15 @@ describe('shorten', function (): void {
             ->not->toContain('Util.php(43)');
     });
 
+    it('leaves out a line of only whitespace', function (): void {
+        $record = writtenMonologRecord("[2026-11-05 10:00:00] production.ERROR: Queue worker crashed\n \t\n#0 /app/app/Jobs/FooJob.php(12): App\\Jobs\\FooJob->handle()\n");
+
+        expect(explode("\n", monologRecordService()->shorten($record)->text))->toBe([
+            '[2026-11-05 10:00:00] production.ERROR: Queue worker crashed',
+            '#0 /app/app/Jobs/FooJob.php(12): App\\Jobs\\FooJob->handle()',
+        ]);
+    });
+
     it('cuts a stack frame at the configured length', function (): void {
         $record = writtenMonologRecord(monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Queue worker crashed', ['/app/app/Jobs/FooJob.php(12): App\\Jobs\\FooJob->handle()']));
 
