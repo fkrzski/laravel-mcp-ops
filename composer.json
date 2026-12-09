@@ -11,6 +11,7 @@
     ],
     "require": {
         "php": "^8.5.0",
+        "composer-runtime-api": "^2.2",
         "illuminate/contracts": "^13.0",
         "illuminate/support": "^13.0",
         "laravel/mcp": "^1.2.1",

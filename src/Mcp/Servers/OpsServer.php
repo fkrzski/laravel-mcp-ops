@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Mcp\Servers;
 
+use Composer\InstalledVersions;
 use Fkrzski\LaravelMcpOps\Mcp\Prompts\AfterDeployPrompt;
 use Fkrzski\LaravelMcpOps\Mcp\Prompts\TriagePrompt;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Health\HealthTool;
@@ -15,10 +16,9 @@ use Fkrzski\LaravelMcpOps\Mcp\Tools\Schedule\ScheduleTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
 use Laravel\Mcp\Server\Attributes\Name;
-use Laravel\Mcp\Server\Attributes\Version;
+use Laravel\Mcp\Server\Contracts\Transport;
 
 #[Name('Ops')]
-#[Version('0.1.0')]
 #[Instructions(<<<'MARKDOWN'
     Read-only diagnostics of this application, for debugging it.
 
@@ -45,4 +45,11 @@ final class OpsServer extends Server
         TriagePrompt::class,
         AfterDeployPrompt::class,
     ];
+
+    public function __construct(Transport $transport)
+    {
+        parent::__construct($transport);
+
+        $this->version = InstalledVersions::getPrettyVersion('fkrzski/laravel-mcp-ops') ?? $this->version;
+    }
 }
