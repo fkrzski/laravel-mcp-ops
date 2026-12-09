@@ -147,6 +147,19 @@ it('ends a page early once its text would pass the character budget', function (
         ->and(logEntryTimes(...$pages))->toBe(array_reverse($times));
 });
 
+it('fills a page up to the character budget and not a character past it', function (int $spare, array $times): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', array_map(
+        static fn (string $time): string => monologLogRecord($time, 'ERROR', 'Mail timed out'),
+        ['2026-11-05 10:00:00', '2026-11-05 10:00:01', '2026-11-05 10:00:02'],
+    ));
+    $entryCharacters = strlen(readLogPage($this->laravel, limit: 1)->entries[0]->text);
+
+    expect(logEntryTimes(readLogPage($this->laravel, limits: logLimits(pageCharacters: 2 * $entryCharacters + $spare))))->toBe($times);
+})->with([
+    'two entries to the character' => [0, ['2026-11-05 10:00:02', '2026-11-05 10:00:01']],
+    'a character short of two entries' => [-1, ['2026-11-05 10:00:02']],
+]);
+
 it('returns a console line without a level, its dot leaders cut short', function (): void {
     writeLogFile($this->logDirectory, 'horizon.log', [
         "  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ RUNNING\n",
@@ -178,6 +191,10 @@ it('names the configured limits in its note', function (): void {
 
     $note = readLogPage($this->laravel, limit: 7, limits: logLimits(pageCharacters: 12_345, scanBytes: 1024 ** 3, entryCharacters: 4_321, lineCharacters: 1_234, frameCharacters: 99))->note;
 
-    expect($note)->toContain('A line is cut at 1,234 characters, a stack frame at 99 and an entry at 4,321.')
-        ->toContain('A page holds at most 7 entries and about 12,345 characters, and stops after reading 1024 MB of log');
+    expect($note)->toBe(
+        'Newest entries first. A monolog entry keeps frame #0 and the frames outside vendor/ of each stack trace; the vendor frames between them are only counted. '
+        .'A line is cut at 1,234 characters, a stack frame at 99 and an entry at 4,321. '
+        .'The masks in meta are applied, and phrase is matched against this shortened, masked text. Pass nextCursor back as cursor for older entries; it is null once nothing older is left. '
+        .'A page holds at most 7 entries and about 12,345 characters, and stops after reading 1024 MB of log, so with a rare level or phrase it can come back short or empty while nextCursor is still set: keep following it.',
+    );
 });
