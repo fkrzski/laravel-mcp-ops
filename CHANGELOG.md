@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `OpsServer` answers `initialize` with the version of the package Composer installed, such as `dev-master` for an install from a branch. It reads it through `composer-runtime-api` `^2.2`, so the package needs Composer 2.2 or newer ([#4](https://github.com/fkrzski/laravel-mcp-ops/issues/4)).
 
+### Fixed
+
+- `LogReaderService` reads each 1 MB block of a log file whole when a stream wrapper serves the file, as vfsStream or `dg/bypass-finals` do in the tests of an app, where one `fread()` returns 8 KB. A file that gets shorter while it is read, as copytruncate leaves it, ends in `UnreadableLogException` instead of wrong records ([#5](https://github.com/fkrzski/laravel-mcp-ops/issues/5)).
+
 ## [0.1.0] - 2026-12-07
 
 ### Added
