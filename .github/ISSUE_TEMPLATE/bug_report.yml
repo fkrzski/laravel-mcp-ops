@@ -15,7 +15,7 @@ body:
     attributes:
       label: Package version
       description: Output of `composer show fkrzski/laravel-mcp-ops` (or commit SHA if installed from source).
-      placeholder: "0.1.0"
+      placeholder: "0.1.1"
     validations:
       required: true
   - type: input
