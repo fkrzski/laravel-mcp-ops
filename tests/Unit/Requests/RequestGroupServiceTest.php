@@ -97,18 +97,26 @@ it('groups the requests of the period by route and method, splitting the ones no
         ->and($groups->note)->toContain('stops after 128 MB of log');
 });
 
-it('tells the times at the nearest rank of every request of a group', function (int $requests, float $p50Ms, float $p95Ms): void {
+it('tells the times and response sizes at the nearest rank of every request of a group', function (int $requests, int $p50, int $p95): void {
     // Written out of order, as concurrent requests end.
-    $durations = range(1, $requests);
-    shuffle($durations);
-    writeLogFile($this->logDirectory, 'server.log', array_map(static fn (int $milliseconds): string => accessLogLine('2026-11-05 10:00:00', duration: $milliseconds / 1_000), $durations));
+    $ranks = range(1, $requests);
+    shuffle($ranks);
+    writeLogFile($this->logDirectory, 'server.log', array_map(static fn (int $rank): string => accessLogLine('2026-11-05 10:00:00', duration: $rank / 1_000, changes: ['size' => $rank]), $ranks));
 
-    expect(groupRequests($this->server)->groups[0])->toHaveProperties(['requests' => $requests, 'p50Ms' => $p50Ms, 'p95Ms' => $p95Ms, 'maxMs' => (float) $requests]);
+    expect(groupRequests($this->server)->groups[0])->toHaveProperties([
+        'requests' => $requests,
+        'p50Ms' => (float) $p50,
+        'p95Ms' => (float) $p95,
+        'maxMs' => (float) $requests,
+        'p50Bytes' => $p50,
+        'maxBytes' => $requests,
+    ]);
 })->with([
-    'one' => [1, 1.0, 1.0],
-    'three' => [3, 2.0, 3.0],
-    'twenty' => [20, 10.0, 19.0],
-    'twenty one' => [21, 11.0, 20.0],
+    'one' => [1, 1, 1],
+    'three' => [3, 2, 3],
+    'twenty' => [20, 10, 19],
+    'twenty one' => [21, 11, 20],
+    'a hundred and twelve, where rounding would miss the 95th' => [112, 56, 107],
 ]);
 
 it('counts each status from 400 apart, lowest first', function (): void {
@@ -201,6 +209,13 @@ it('matches the routes as the router does, the fallback ones last', function ():
     ]);
 
     expect(array_map(static fn (RequestGroupDto $group): ?string => $group->route, groupRequests($this->server)->groups))->toBe(['api/status', 'api/{fallbackPlaceholder}', '{fallbackPlaceholder}']);
+});
+
+it('matches a route without its optional parameter', function (): void {
+    Route::get('reports/{period?}', static fn (): string => 'reports');
+    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 09:00:00', uri: '/reports')]);
+
+    expect(groupRequests($this->server)->groups[0]->route)->toBe('reports/{period?}');
 });
 
 it('puts a URI no request can be built from with the requests no route takes', function (): void {
