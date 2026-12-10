@@ -157,6 +157,40 @@ it('tells no time it read back to when onRecord stopped the read at the record s
         ->and(logRecordTimes(readLogRecords($this->laravel, cursor: $read->next)[0]))->toBe(['2026-11-05 10:00:00']);
 });
 
+it('stops at the record that brings the read to scan_bytes exactly', function (): void {
+    $new = monologLogRecord('2026-11-05 10:00:01', 'ERROR', 'Mail timed out');
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out'), $new]);
+
+    [$records, $read] = readLogRecords($this->laravel, limits: logLimits(scanBytes: strlen($new)));
+
+    expect(logRecordTimes($records))->toBe(['2026-11-05 10:00:01'])
+        ->and($read)->toHaveProperties(['incomplete' => true, 'readBackTo' => '2026-11-05 10:00:01']);
+});
+
+it('reads nothing of a file that starts after the period', function (): void {
+    writeLogFile($this->logDirectory, 'horizon.log', [
+        "  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n",
+        "  2026-11-05 10:00:01 App\\Jobs\\SendMailJob ........ 1s DONE\n",
+    ]);
+
+    expect(readLogRecords($this->horizon, from: '2026-11-04', limits: logLimits(scanBytes: 1)))->toEqual([
+        [],
+        new LogReadDto('horizon', '2026-11-04', '2026-11-04', oldestDay: '2026-11-05', incomplete: false, readBackTo: null, next: null),
+    ]);
+});
+
+it('ends the period at a line, not at a later time the line quotes', function (): void {
+    // The spaces before the quoted time make most offsets of the line, as the bisection tries them, start at that time.
+    $quoting = '  2026-11-04 10:00:00 App\\Jobs\\SendReportJob of'.str_repeat(' ', 2_000)."2026-11-06 10:00:00 ........ 1s DONE\n";
+    $last = "  2026-11-04 10:00:01 App\\Jobs\\SendMailJob ........ 1s DONE\n";
+    writeLogFile($this->logDirectory, 'horizon.log', [$quoting, $last]);
+
+    expect(readLogRecords($this->horizon, from: '2026-11-04')[0])->toEqual([
+        new ConsoleLineDto('2026-11-04', '10:00:01', rtrim($last, "\n"), ownTime: true),
+        new ConsoleLineDto('2026-11-04', '10:00:00', rtrim($quoting, "\n"), ownTime: true),
+    ]);
+});
+
 it('reads back from the end of the period, so the records after it cost no scan_bytes', function (): void {
     $old = "  2026-11-04 23:59:00 App\\Jobs\\SendMailJob ........ 1s DONE\n";
     writeLogFile($this->logDirectory, 'horizon.log', [
@@ -267,6 +301,41 @@ it('reads a record that the boundary between two reads of the file cuts through'
     ]);
 });
 
+it('reads the first byte of a file one byte longer than a read of it', function (): void {
+    $old = monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out');
+    $fillerBytes = LogReaderService::READ_BYTES + 1 - strlen($old) - strlen(monologLogRecord('2026-11-05 10:00:01', 'ERROR', ''));
+    $new = monologLogRecord('2026-11-05 10:00:01', 'ERROR', str_repeat('x', $fillerBytes));
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [$old, $new]);
+
+    expect(readLogRecords($this->laravel)[0])->toEqual([
+        new MonologRecordDto('2026-11-05', '10:00:01', Level::Error, [rtrim($new, "\n")]),
+        new MonologRecordDto('2026-11-05', '10:00:00', Level::Error, [rtrim($old, "\n")]),
+    ]);
+});
+
+it('keeps the empty lines of a record and of the start of the file', function (): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [
+        "\n",
+        "[2026-11-05 10:00:00] production.ERROR: Mail timed out\n\nRetrying in 5s \n",
+        monologLogRecord('2026-11-05 10:00:01', 'ERROR', 'Mail timed out'),
+    ]);
+
+    expect(readLogRecords($this->laravel)[0][1])
+        ->toEqual(new MonologRecordDto('2026-11-05', '10:00:00', Level::Error, ['[2026-11-05 10:00:00] production.ERROR: Mail timed out', '', 'Retrying in 5s ']));
+});
+
+it('points the cursor at the byte the next page starts before', function (?int $stopBefore, ?int $stopAfter, int $records): void {
+    $lines = array_map(static fn (int $second): string => sprintf("  2026-11-05 10:00:%02d App\\Jobs\\SendMailJob ........ 1s DONE\n", $second), [0, 1, 2]);
+    writeLogFile($this->logDirectory, 'horizon.log', $lines);
+
+    expect(readLogRecords($this->horizon, stopBefore: $stopBefore, stopAfter: $stopAfter)[1]->next)
+        ->toEqual(new LogCursor((int) fileinode($this->logDirectory.'/horizon.log'), strlen(implode('', array_slice($lines, 0, $records)))));
+})->with([
+    'stopped before the second record, after its end' => ['stopBefore' => 2, 'stopAfter' => null, 'records' => 2],
+    'stopped after the second record, at its start' => ['stopBefore' => null, 'stopAfter' => 2, 'records' => 1],
+    'stopped after the oldest record, at the start of the file' => ['stopBefore' => null, 'stopAfter' => 3, 'records' => 0],
+]);
+
 it('reads a file served by a stream wrapper, which hands over 8 KB a read, as it reads the plain file', function (): void {
     $times = array_map(static fn (int $index): string => sprintf('2026-11-05 10:%02d:%02d', intdiv($index, 60), $index % 60), range(0, 399));
     writeLogFile($this->logDirectory, 'worker.log', array_map(
@@ -338,6 +407,12 @@ it('reads the logger of the access log, a time in whole seconds and a duration a
     writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 10:00:00', duration: 0, changes: ['logger' => 'http.log.access', 'ts' => 1_793_872_800, 'size' => 0])]);
 
     expect(readLogRecords($this->server)[0])->toEqual([new HandledRequestDto('2026-11-05', '10:00:00', 'GET', '/', 200, 0.0, 0)]);
+});
+
+it('reads a duration written as a number in text', function (): void {
+    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 10:00:00', changes: ['duration' => '0.25'])]);
+
+    expect(readLogRecords($this->server)[0])->toEqual([new HandledRequestDto('2026-11-05', '10:00:00', 'GET', '/', 200, 0.25, 5_120)]);
 });
 
 it('reads a request the log gives no whole number of bytes for without a size', function (?string $size): void {
