@@ -36,9 +36,7 @@ pest()->group('arch')->in('Arch');
 
 pest()->tia()
     ->locally()
-    ->defaultBranch('master')
-    // Read capture wraps file:// in a user stream, whose fread() stops at 8 KB and cuts the reader's 1 MB blocks.
-    ->withoutReadCapture();
+    ->defaultBranch('master');
 
 /**
  * Every tool of the package visible: an access source for requests, a schedule source and Horizon.

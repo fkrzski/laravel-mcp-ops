@@ -8,7 +8,7 @@ use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use RuntimeException;
 
 /**
- * A log source without any file yet, or with a file the application may not read.
+ * A log source without any file yet, with a file the application may not read, or with one that got shorter while it was read.
  */
 final class UnreadableLogException extends RuntimeException
 {
@@ -20,5 +20,10 @@ final class UnreadableLogException extends RuntimeException
     public static function unreadable(LogSource $source, string $file): self
     {
         return new self("The application may not read {$file} of {$source->name}. Check the file permissions or mcp-ops.sources.{$source->name}.path.");
+    }
+
+    public static function shortened(string $file): self
+    {
+        return new self("{$file} got shorter while it was read, through copytruncate or a truncation. Read it again.");
     }
 }

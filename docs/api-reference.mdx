@@ -147,6 +147,7 @@ A tool returns these as an error the agent reads, and goes on answering the next
 | --- | --- |
 | `No log file of {name} exists yet. Check mcp-ops.sources.{name}.path.` | The source holds no file. |
 | `The application may not read {file} of {name}. Check the file permissions or mcp-ops.sources.{name}.path.` | A file of the source is unreadable. |
+| `{file} got shorter while it was read, through copytruncate or a truncation. Read it again.` | A file of the source was truncated during the read. |
 | `The period cannot start after it ends.` | `from` is after `until`. |
 | `{name} lines carry no level. Filter them with phrase instead, e.g. FAIL.` | `level` with a `console` source. |
 | `The cursor is not a nextCursor of this tool. Start again without it.` | A malformed `cursor`. |

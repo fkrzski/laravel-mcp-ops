@@ -21,6 +21,7 @@ it('rejects a token it did not make', function (string $token): void {
     LogCursor::fromToken($token);
 })->throws(InvalidLogCursorException::class, 'The cursor is not a nextCursor of this tool. Start again without it.')->with([
     'not base64' => '%%%',
+    'base64 with a character outside it' => '*'.base64_encode('{"inode":12,"before":1}'),
     'not JSON' => base64_encode('nope'),
     'not an object' => base64_encode('"laravel.log"'),
     'without an inode' => base64_encode('{"before":1}'),

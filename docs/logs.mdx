@@ -25,8 +25,8 @@ so it follows a file that `backups` rotation renamed. A cursor whose file is gon
 source and the days, or is shorter than the offset is refused, and the agent starts again without it.
 
 <Aside type="caution" title="No copytruncate">
-Rotation by copytruncate copies the log away and empties it in place, so a cursor cannot follow it.
-Rotate by renaming, as supervisor does with `stdout_logfile_backups`.
+Rotation by copytruncate copies the log away and empties it in place, so a cursor cannot follow it
+and a read running at that moment fails. Rotate by renaming, as supervisor does with `stdout_logfile_backups`.
 </Aside>
 
 ## exceptions

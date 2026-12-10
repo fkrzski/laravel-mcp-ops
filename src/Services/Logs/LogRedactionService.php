@@ -49,23 +49,23 @@ final readonly class LogRedactionService
 
     public function redact(string $text): string
     {
-        $text = (string) preg_replace(array_keys($this->customMasks), array_values($this->customMasks), $text);
+        $text = self::masked(preg_replace(array_keys($this->customMasks), $this->customMasks, $text));
 
         if ($this->applies(MaskEnum::Secrets)) {
-            $text = (string) preg_replace(array_keys(self::SECRETS), array_values(self::SECRETS), $text);
+            $text = self::masked(preg_replace(array_keys(self::SECRETS), self::SECRETS, $text));
         }
 
         if ($this->applies(MaskEnum::Emails)) {
-            $text = (string) preg_replace(self::EMAIL, '[email]', $text);
+            $text = self::masked(preg_replace(self::EMAIL, '[email]', $text));
         }
 
         if ($this->applies(MaskEnum::UserIds)) {
-            $text = (string) preg_replace(self::USER_ID, '$1"[user]"', $text);
+            $text = self::masked(preg_replace(self::USER_ID, '$1"[user]"', $text));
         }
 
         if ($this->applies(MaskEnum::IpAddresses)) {
-            $text = (string) preg_replace_callback(self::IPV4, $this->maskAddress(...), $text);
-            $text = (string) preg_replace_callback(self::IPV6, $this->maskAddress(...), $text);
+            $text = self::masked(preg_replace_callback(self::IPV4, $this->maskAddress(...), $text));
+            $text = self::masked(preg_replace_callback(self::IPV6, $this->maskAddress(...), $text));
         }
 
         if (! $this->applies(MaskEnum::SqlValues)) {
@@ -73,7 +73,7 @@ final readonly class LogRedactionService
         }
 
         // Bound values carry user input, so the query keeps only its shape.
-        return (string) preg_replace_callback(self::SQL, static fn (array $query): string => (string) preg_replace(self::QUOTED, "'?'", $query[0]), $text);
+        return self::masked(preg_replace_callback(self::SQL, static fn (array $query): string => self::masked(preg_replace(self::QUOTED, "'?'", $query[0])), $text));
     }
 
     /**
@@ -122,6 +122,14 @@ final readonly class LogRedactionService
             'masks' => array_map(static fn (MaskEnum $mask): string => $mask->value, $this->masks),
             'customMasks' => count($this->customMasks),
         ];
+    }
+
+    /**
+     * What a replacement left of the text, or nothing when its regex failed, so a mask that cannot run never lets the text through unmasked.
+     */
+    private static function masked(?string $text): string
+    {
+        return $text ?? '';
     }
 
     /**

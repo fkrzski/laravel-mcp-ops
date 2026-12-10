@@ -53,7 +53,7 @@ final readonly class RequestGroupService
         $groups = [];
 
         $read = $this->logReaderService->read($query->source, $query->period, null, function (HandledRequestDto $request) use ($routesByMethod, &$routes, &$groups): ReadStepEnum {
-            $target = $request->method.' '.$request->uri;
+            $target = "{$request->method} {$request->uri}";
             $route = array_key_exists($target, $routes) ? $routes[$target] : ($routes[$target] = $this->route($routesByMethod, $request));
             [$key, $newGroup] = $this->newGroup($request, $route);
 
@@ -120,7 +120,7 @@ final readonly class RequestGroupService
             usort($routes, static fn (Route $first, Route $second): int => $first->isFallback <=> $second->isFallback);
 
             // Every path a route takes starts with the text of its URI before the first parameter, though not with the slash before an optional one.
-            return array_map(static fn (Route $route): array => ['/'.rtrim(Str::before($route->uri(), '{'), '/'), $route], $routes);
+            return array_map(static fn (Route $route): array => [Str::start(rtrim(Str::before($route->uri(), '{'), '/'), '/'), $route], $routes);
         }, $routes);
     }
 
@@ -157,7 +157,7 @@ final readonly class RequestGroupService
     private function newGroup(HandledRequestDto $request, ?Route $route): array
     {
         if ($route instanceof Route) {
-            return [$request->method.' '.$route->uri(), ['method' => $request->method, 'route' => $route, 'unrouted' => null, 'statuses' => self::NO_STATUSES, 'errorStatuses' => [], 'durations' => [$request->duration], 'sizes' => []]];
+            return ["{$request->method} {$route->uri()}", ['method' => $request->method, 'route' => $route, 'unrouted' => null, 'statuses' => self::NO_STATUSES, 'errorStatuses' => [], 'durations' => [$request->duration], 'sizes' => []]];
         }
 
         $unrouted = UnroutedGroupEnum::of($request->status);
@@ -204,7 +204,15 @@ final readonly class RequestGroupService
      */
     private function nearestRank(array $sorted, int $percentile): int|float
     {
-        return $sorted[(int) ceil($percentile * count($sorted) / 100) - 1];
+        return $sorted[$this->rank($percentile, count($sorted)) - 1];
+    }
+
+    /**
+     * The rank of the percentile among count values, counted from 1.
+     */
+    private function rank(int $percentile, int $count): int
+    {
+        return (int) ceil($percentile * $count / 100);
     }
 
     private function milliseconds(float $seconds): float

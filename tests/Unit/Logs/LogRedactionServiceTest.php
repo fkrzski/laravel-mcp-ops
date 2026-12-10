@@ -60,6 +60,10 @@ it('masks the patterns of the application before the built-in ones', function ()
     expect($redaction->redact('order 1234 for jane@example.com, mailed john@example.com'))->toBe('order [order] for [customer], mailed [email]');
 });
 
+it('returns nothing of a text a mask fails on rather than the text unmasked', function (): void {
+    expect(logRedaction(['~order-\d+~u' => '[order]'])->redact("Refund of order-42 to jane@example.com \xff"))->toBeEmpty();
+});
+
 it('masks the quoted arguments of a call in a stack frame', function (string $frame, string $redacted): void {
     expect(logRedaction()->redactFrame($frame))->toBe($redacted);
 })->with([
