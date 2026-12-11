@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `health` (`HealthTool`) answers `opcache.usedMemory` with `null` when PHP reports it below zero, as PHP 8.5.9 and older do in the threads of a ZTS build such as FrankenPHP ([#8](https://github.com/fkrzski/laravel-mcp-ops/issues/8)).
+
 ## [0.1.1] - 2026-12-10
 
 ### Changed

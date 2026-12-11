@@ -64,6 +64,8 @@ each cache store you list and the driver a warning names.
 - Debug and OPcache describe the PHP process that answered the call, such as a worker of your web server,
   which `meta.process` names. The scheduler and the queue workers run in the CLI, which has an OPcache of
   its own.
+- `opcache.usedMemory` is `null` when PHP reports it below zero, as PHP 8.5.9 and older do in the
+  threads of a ZTS build such as FrankenPHP ([php-src#22216](https://github.com/php/php-src/issues/22216)).
 - `meta.processStartedAt` tells when the package booted in that process: once per worker under Octane,
   which also restarts a worker after `--max-requests` (500 by default), and on every request under
   PHP-FPM. It is no deploy time, but the release in `application.release` was deployed no later than then.

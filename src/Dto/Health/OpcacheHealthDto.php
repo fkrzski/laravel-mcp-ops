@@ -7,7 +7,7 @@ namespace Fkrzski\LaravelMcpOps\Dto\Health;
 final readonly class OpcacheHealthDto
 {
     /**
-     * The numbers are null while OPcache is off, and all of them when reading its status failed.
+     * The numbers are null while OPcache is off, all of them when reading its status failed, and usedMemory when PHP tells it below zero.
      *
      * @param  bool|null  $enabled  Null when reading the status failed.
      * @param  bool|null  $full  No room is left for more scripts, which then run uncached.

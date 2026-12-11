@@ -499,6 +499,19 @@ it('reads a hit rate OPcache tells as a numeric string', function (): void {
     expect(readHealth(opcacheStatus: static fn (bool $includeScripts): array => $status)->opcache->hitRate)->toBe(99.58);
 });
 
+it('leaves out the used memory OPcache tells below zero', function (int $usedMemory): void {
+    $status = ['memory_usage' => ['used_memory' => $usedMemory, 'free_memory' => 174_222_744, 'wasted_memory' => 0, 'current_wasted_percentage' => 0.0]] + opcacheStatus();
+
+    expect(readHealth(opcacheStatus: static fn (bool $includeScripts): array => $status)->opcache)
+        ->toEqual(new OpcacheHealthDto(enabled: true, full: false, validatesTimestamps: true, usedMemory: null, freeMemory: 174_222_744, hitRate: 99.58, scripts: 4_210, error: null));
+})->with([-174_222_744, -1]);
+
+it('keeps a used memory of zero', function (): void {
+    $status = ['memory_usage' => ['used_memory' => 0, 'free_memory' => 134_217_728, 'wasted_memory' => 0, 'current_wasted_percentage' => 0.0]] + opcacheStatus();
+
+    expect(readHealth(opcacheStatus: static fn (bool $includeScripts): array => $status)->opcache->usedMemory)->toBe(0);
+});
+
 it('tells OPcache full', function (): void {
     $status = ['cache_full' => true] + opcacheStatus();
 
