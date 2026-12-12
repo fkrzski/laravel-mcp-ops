@@ -11,7 +11,7 @@ Every tool masks the text it read before it returns it. All built-in masks are o
 | `emails` | e-mail addresses |
 | `ip_addresses` | IPv4 and IPv6 addresses |
 | `user_ids` | the `userId` Laravel adds to the context of a reported exception, and the key in a model tag of a queued job (`App\Models\User:[key]`) |
-| `sql_values` | quoted values in a query after `SQL:` |
+| `sql_values` | values in a database error: all of a query after `SQL:` but its shape, and the values its driver names — see [SQL values](/laravel-mcp-ops/masking#sql-values) |
 | `call_arguments` | quoted arguments of the calls in a stack trace |
 
 Turn one off under `masks`:
@@ -25,6 +25,23 @@ Turn one off under `masks`:
 <Aside type="danger" title="A mask turned off">
 It sends that data to your AI provider as it stands.
 </Aside>
+
+## SQL values
+
+Laravel writes the bindings into the query of an exception without quotes. `sql_values` keeps the keywords,
+functions, operators and quoted names of the query after `SQL:` and replaces every other word:
+
+```text del={1} ins={2}
+SQL: update "users" set "phone" = 600100200 where "name" = Jane Doe and "id" = 42
+SQL: update "users" set "phone" = ? where "name" = ? and "id" = ?
+```
+
+A name Laravel does not quote, such as a column in a raw expression, comes out as `?` too. In the message of the
+database driver it replaces:
+
+- the quoted values in a line with `SQLSTATE[`, names of keys included: MySQL's `Duplicate entry '?' for key '?'`
+- the values of PostgreSQL's `Key (email)=(?)` and `Failing row contains (?)`, and of SQL Server's `The duplicate key value is (?)`
+- the input PostgreSQL could not read: `invalid input syntax for type bigint: "?"`, `value "?" is out of range`
 
 ## Custom masks
 
