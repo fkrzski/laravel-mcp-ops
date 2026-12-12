@@ -31,9 +31,26 @@ final readonly class LogRedactionService
     /** Loose on purpose: filter_var() then tells an address from a time like 12:00:01. */
     private const string IPV6 = '~(?<![\w:])[\da-f]*:[\da-f]*:[\da-f:]*(?![\w:])~i';
 
-    private const string SQL = '~SQL: [^\n]*~';
+    /** The query of a QueryException, up to the ")" closing "(Connection: …, SQL: …)" before the context or the file of the exception, else to the end. */
+    private const string QUERY = '~SQL: \K(?:[^)]++|\)(?! \{"| (?:at|in) (?:[A-Za-z]:)?[\\\\/]\S*:\d+|\s*\z))*+~';
 
-    private const string QUOTED = "~'(?:[^'\\\\]|\\\\.|'')*'~";
+    /** A literal, or a word that is no keyword, function, operator or quoted name, so a value: Laravel writes bindings without quotes. A literal that never closes runs to the end. */
+    private const string QUERY_TOKEN = '~(?(DEFINE)(?<name>`[^`\s(),]*`|\\\\?"[^"\\\\\s(),]*\\\\?"|\[[a-z_][\w-]*\]))\'(?:[^\'\\\\]++|\\\\.|\'\'|\'(?=\w))*+(?:\'|\z)|(?:(?:[=!<>+\-*/%|&@#\~^?:;.]+|select|distinct|from|where|and|or|not|in|is|null|like|ilike|between|exists|any|some|all|as|on|using|join|inner|outer|left|right|full|cross|natural|lateral|order|group|by|asc|desc|nulls|first|last|having|limit|offset|fetch|next|rows?|only|top|union|intersect|except|insert|into|values?|default|ignore|replace|update|set|delete|truncate|returning|duplicate|key|conflict|do|nothing|with|recursive|case|when|then|else|end|true|false|for|share|lock|nowait|skip|locked|of|escape|collate|interval|similar|to|regexp|rlike|binary|over|partition|window|filter|within|aggregate|create|alter|drop|table|index|unique|primary|foreign|references|constraint|check|cascade|restrict|column|add|if|view|current_date|current_time|current_timestamp|(?&name)(?:\.(?:(?&name)|\*))*(?:::[a-z_]\w*)*|\??(?:::[a-z_]\w*)+)(?![^\s(),])|[a-z_]\w*(?=\())(*SKIP)(*FAIL)|[^\s(),]+~i';
+
+    /** A database error as its driver words it, which quotes the values it names. */
+    private const string DRIVER_MESSAGE = '~SQLSTATE\[[^\n]*~';
+
+    /** A quote followed by a letter belongs to the value, as in 'O'Brien'; (*SKIP) reads past a quote that never closes once, not once for every quote after it. */
+    private const string QUOTED = "~'(?:[^'\\\\]++|\\\\.|''|'(?=\\w))*+(*SKIP)'~";
+
+    /** PostgreSQL quotes the input it cannot read in double quotes, as in: for type bigint: "jane" or value "123" is out of range. */
+    private const string DOUBLE_QUOTED = '~(: |\bvalue )(\\\\?")(?:[^"\\\\]++|(?!\2(?!\S)).)*+(*SKIP)\2(?!\S)~';
+
+    /** PostgreSQL's Key (columns)=(values), with the columns kept; with an ending nobody listed the rest of the line goes. */
+    private const string KEY_VALUES = '~(\bkey (\((?:[^()\n]++|(?2))*\))=\()(?:[^)\n]++|\)(?! already exists| is not present| is still referenced| conflicts with|\.(?!\S)))*+~i';
+
+    /** The row PostgreSQL's Failing row contains (…). and SQL Server's The duplicate key value is (…). carry. */
+    private const string ROW_VALUES = '~(\b(?:failing row contains|duplicate key value is) \()(?:[^)\n]++|\)(?!\.(?!\S)))*+~i';
 
     /** The location up to "): " or "]: ", then the call with its arguments. */
     private const string FRAME_CALL = '~^(#\d+ .*?[)\]]: )(.*)$~';
@@ -72,8 +89,11 @@ final readonly class LogRedactionService
             return $text;
         }
 
-        // Bound values carry user input, so the query keeps only its shape.
-        return self::masked(preg_replace_callback(self::SQL, static fn (array $query): string => self::masked(preg_replace(self::QUOTED, "'?'", $query[0])), $text));
+        // The query goes first, so a quote in an unquoted binding cannot pair up with one of the driver's message.
+        $text = self::masked(preg_replace_callback(self::QUERY, static fn (array $query): string => self::maskQuery($query[0]), $text));
+        $text = self::masked(preg_replace_callback(self::DRIVER_MESSAGE, static fn (array $message): string => self::masked(preg_replace([self::QUOTED, self::DOUBLE_QUOTED], ["'?'", '$1$2?$2'], $message[0])), $text));
+
+        return self::masked(preg_replace([self::KEY_VALUES, self::ROW_VALUES], '$1?', $text));
     }
 
     /**
@@ -130,6 +150,16 @@ final readonly class LogRedactionService
     private static function masked(?string $text): string
     {
         return $text ?? '';
+    }
+
+    /**
+     * The query with its literals and values replaced; the words of a value with spaces in it, such as a full name, leave one placeholder.
+     */
+    private static function maskQuery(string $query): string
+    {
+        $masked = self::masked(preg_replace_callback(self::QUERY_TOKEN, static fn (array $token): string => str_starts_with($token[0], "'") ? "'?'" : '?', $query));
+
+        return self::masked(preg_replace('~\?(?:\s++\?)++~', '?', $masked));
     }
 
     /**

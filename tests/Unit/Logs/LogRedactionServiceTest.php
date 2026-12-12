@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
+use Illuminate\Database\UniqueConstraintViolationException;
 
 mutates(LogRedactionService::class);
 
@@ -30,8 +31,133 @@ it('masks secrets and personal data', function (string $text, string $redacted):
     'an e-mail address' => ['Mail to jane.doe+news@example.com bounced', 'Mail to [email] bounced'],
     'the user ID Laravel adds to an exception' => ['{"userId":42,"exception":"x"}', '{"userId":"[user]","exception":"x"}'],
     'a user ID in quotes' => ['{"userId": "9f2c","exception":"x"}', '{"userId":"[user]","exception":"x"}'],
-    'values bound into a query' => ["SQL: insert into `users` (`name`, `age`) values ('Some Nick', 42))", "SQL: insert into `users` (`name`, `age`) values ('?', 42))"],
-    'a bound value with an escaped quote' => ["SQL: select * from `users` where `name` = 'O\\'Brien'", "SQL: select * from `users` where `name` = '?'"],
+]);
+
+it('masks the values a database error carries', function (string $text, string $redacted): void {
+    expect(logRedaction()->redact($text))->toBe($redacted);
+})->with([
+    'bound values, which Laravel writes without quotes' => [
+        'UNIQUE constraint failed: users.name (Connection: sqlite, Database: :memory:, SQL: insert into "users" ("name", "age") values (Jane Doe, 42))',
+        'UNIQUE constraint failed: users.name (Connection: sqlite, Database: :memory:, SQL: insert into "users" ("name", "age") values (?, ?))',
+    ],
+    'a bound value with a quote in it' => [
+        "no such column: nope (Connection: sqlite, SQL: update \"users\" set \"nope\" = 1 where \"name\" = O'Brien and \"age\" = 7)",
+        'no such column: nope (Connection: sqlite, SQL: update "users" set "nope" = ? where "name" = ? and "age" = ?)',
+    ],
+    'numbers, but not the digits of a name' => [
+        'SQL: select * from `epc30` where `table2`.`id` = 15 limit 1',
+        'SQL: select * from `epc30` where `table2`.`id` = ? limit ?',
+    ],
+    'quoted literals' => [
+        "SQL: select * from `users` where `name` = 'O\\'Brien' or `name` = 'it''s'",
+        "SQL: select * from `users` where `name` = '?' or `name` = '?'",
+    ],
+    'a literal that never closes' => [
+        'SQL: select * from "users" where "name" = \'Jane and "age" = 7',
+        'SQL: select * from "users" where "name" = \'?\'',
+    ],
+    'functions, casts and placeholders' => [
+        'SQL: select count(*) as aggregate from "users" where lower("email") = jane and "created_at"::date = 2026-11-05 and ("tags")::jsonb @> ?::jsonb and "id" in (?, ?)',
+        'SQL: select count(*) as aggregate from "users" where lower("email") = ? and "created_at"::date = ? and ("tags")::jsonb @> ?::jsonb and "id" in (?, ?)',
+    ],
+    'a JSON value' => [
+        'SQL: insert into "profiles" ("meta") values ({"phone":"600100200"})',
+        'SQL: insert into "profiles" ("meta") values (?)',
+    ],
+    'a value another mask replaced' => [
+        'SQL: select * from "users" where "email" = jane@example.com',
+        'SQL: select * from "users" where "email" = [email]',
+    ],
+    'the query before the context of the record' => [
+        'no such column: nope (Connection: sqlite, SQL: select * from "users" where "id" = 42) {"userId":"[user]","exception":"[object] (QueryException(code: 0): no such column: nope (Connection: sqlite, SQL: select * from \"users\" where \"id\" = 42) at /app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:838)',
+        'no such column: nope (Connection: sqlite, SQL: select * from "users" where "id" = ?) {"userId":"[user]","exception":"[object] (QueryException(code: 0): no such column: nope (Connection: sqlite, SQL: select * from \"users\" where \"id\" = ?) at /app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:838)',
+    ],
+    'the query of an exception thrown on Windows' => [
+        'SQL: select * from \"users\" where \"id\" = 42) at C:\\\\app\\\\vendor\\\\laravel\\\\framework\\\\src\\\\Illuminate\\\\Database\\\\Connection.php:838)',
+        'SQL: select * from \"users\" where \"id\" = ?) at C:\\\\app\\\\vendor\\\\laravel\\\\framework\\\\src\\\\Illuminate\\\\Database\\\\Connection.php:838)',
+    ],
+    "the query in PHP's own form of the exception" => [
+        "no such column: nope (Connection: sqlite, SQL: select * from \"users\" where \"id\" = 42) in /app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:838\nStack trace:\n#0 /app/app/Jobs/SyncUsers.php(21): Illuminate\\Database\\Connection->select()",
+        "no such column: nope (Connection: sqlite, SQL: select * from \"users\" where \"id\" = ?) in /app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:838\nStack trace:\n#0 /app/app/Jobs/SyncUsers.php(21): Illuminate\\Database\\Connection->select()",
+    ],
+    'a query over several lines' => [
+        "SQL: select *\nfrom \"users\"\nwhere \"id\" in (select \"user_id\" from \"posts\")\nand \"name\" = Jane) {\"userId\":\"[user]\"}",
+        "SQL: select *\nfrom \"users\"\nwhere \"id\" in (select \"user_id\" from \"posts\")\nand \"name\" = ?) {\"userId\":\"[user]\"}",
+    ],
+    "MySQL's duplicate entry" => [
+        "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'jane' for key 'users.users_name_unique' (Connection: mysql, SQL: insert into `users` (`name`) values (jane))",
+        "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '?' for key '?' (Connection: mysql, SQL: insert into `users` (`name`) values (?))",
+    ],
+    "MySQL's incorrect value" => [
+        "SQLSTATE[HY000]: General error: 1366 Incorrect integer value: 'abc' for column 'age' at row 1",
+        "SQLSTATE[HY000]: General error: 1366 Incorrect integer value: '?' for column '?' at row 1",
+    ],
+    'the cause of a query exception' => [
+        "[previous exception] [object] (PDOException(code: 23000): SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'jane' for key 'users.users_name_unique' at /app/vendor/laravel/framework/src/Illuminate/Database/MySqlConnection.php:53)",
+        "[previous exception] [object] (PDOException(code: 23000): SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '?' for key '?' at /app/vendor/laravel/framework/src/Illuminate/Database/MySqlConnection.php:53)",
+    ],
+    'a value of the driver with a quote in it' => [
+        "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'O'Brien' for key 'users.users_name_unique'",
+        "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '?' for key '?'",
+    ],
+    'a quote of the driver that never closes' => [
+        "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'jane' for key 'users.users_name_unique' at /home/o'brien/app/Connection.php:53)",
+        "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '?' for key '?' at /home/o'brien/app/Connection.php:53)",
+    ],
+    "PostgreSQL's duplicate key" => [
+        'DETAIL:  Key (email)=(jane) already exists. (Connection: pgsql, SQL: insert into "users" ("email") values (jane))',
+        'DETAIL:  Key (email)=(?) already exists. (Connection: pgsql, SQL: insert into "users" ("email") values (?))',
+    ],
+    'a key of an expression' => ['DETAIL:  Key (lower(email::text))=(jane) already exists.', 'DETAIL:  Key (lower(email::text))=(?) already exists.'],
+    'a missing foreign key' => ['DETAIL:  Key (user_id)=(42) is not present in table "users".', 'DETAIL:  Key (user_id)=(?) is not present in table "users".'],
+    'a key still referenced' => ['DETAIL:  Key (id)=(42) is still referenced from table "posts".', 'DETAIL:  Key (id)=(?) is still referenced from table "posts".'],
+    'conflicting keys' => [
+        'DETAIL:  Key (room, during)=(1, [2026-11-05,2026-11-06)) conflicts with existing key (room, during)=(1, [2026-11-05,2026-11-07)).',
+        'DETAIL:  Key (room, during)=(?) conflicts with existing key (room, during)=(?).',
+    ],
+    'a key of an ending nobody listed' => ['DETAIL:  Key (email)=(jane) clashes', 'DETAIL:  Key (email)=(?'],
+    "PostgreSQL's failing row" => [
+        'DETAIL:  Failing row contains (1, null, Jane Doe (admin), 2026-11-05 12:00:01). (Connection: pgsql, SQL: insert into "users" ("name") values (null))',
+        'DETAIL:  Failing row contains (?). (Connection: pgsql, SQL: insert into "users" ("name") values (null))',
+    ],
+    'a failing row without its ending' => ['DETAIL:  Failing row contains (1, jane', 'DETAIL:  Failing row contains (?'],
+    "PostgreSQL's invalid input" => [
+        'SQLSTATE[22P02]: Invalid text representation: 7 ERROR:  invalid input syntax for type bigint: "jane" (Connection: pgsql, SQL: select * from "users" where "id" = jane limit 1)',
+        'SQLSTATE[22P02]: Invalid text representation: 7 ERROR:  invalid input syntax for type bigint: "?" (Connection: pgsql, SQL: select * from "users" where "id" = ? limit ?)',
+    ],
+    'invalid input in the context of the record' => [
+        'SQLSTATE[22P02]: Invalid text representation: 7 ERROR:  invalid input syntax for type bigint: \"jane\" at /app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:571)',
+        'SQLSTATE[22P02]: Invalid text representation: 7 ERROR:  invalid input syntax for type bigint: \"?\" at /app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:571)',
+    ],
+    'a number out of range' => [
+        'SQLSTATE[22003]: Numeric value out of range: 7 ERROR:  value "600100200300" is out of range for type integer',
+        'SQLSTATE[22003]: Numeric value out of range: 7 ERROR:  value "?" is out of range for type integer',
+    ],
+    "SQL Server's duplicate key" => [
+        "SQLSTATE[23000]: [Microsoft][ODBC Driver 18 for SQL Server][SQL Server]Violation of UNIQUE KEY constraint 'users_email_unique'. Cannot insert duplicate key in object 'dbo.users'. The duplicate key value is (jane).",
+        "SQLSTATE[23000]: [Microsoft][ODBC Driver 18 for SQL Server][SQL Server]Violation of UNIQUE KEY constraint '?'. Cannot insert duplicate key in object '?'. The duplicate key value is (?).",
+    ],
+]);
+
+it('masks a query exception as Laravel logs it, but keeps where it was thrown', function (string $message, string $cause, string $masked): void {
+    $record = exceptionLogRecord('2026-11-05 10:00:00', UniqueConstraintViolationException::class, $message, '/app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:838', [
+        '/app/app/Http/Controllers/SignupController.php(21): Illuminate\\Database\\Connection->insert()',
+    ], causes: exceptionLogCause('PDOException', $cause, '/app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:571'));
+
+    expect(logRedaction()->redact($record))
+        ->toContain("production.ERROR: {$masked} {\"userId\":\"[user]\"", '(Illuminate\\\\Database\\\\UniqueConstraintViolationException(code: 0): ', 'Connection.php:838)', 'SignupController.php(21)', '(PDOException(code: 0): ', 'Connection.php:571)')
+        ->not->toContain('jane', '42');
+})->with([
+    'MySQL' => [
+        "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'jane' for key 'users.users_name_unique' (Connection: mysql, SQL: insert into `users` (`name`, `age`) values (jane, 42))",
+        "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'jane' for key 'users.users_name_unique'",
+        "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '?' for key '?' (Connection: mysql, SQL: insert into `users` (`name`, `age`) values (?, ?))",
+    ],
+    'PostgreSQL' => [
+        "SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint \"users_name_unique\"\nDETAIL:  Key (name)=(jane) already exists. (Connection: pgsql, SQL: insert into \"users\" (\"name\", \"age\") values (jane, 42))",
+        "SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint \"users_name_unique\"\nDETAIL:  Key (name)=(jane) already exists.",
+        "SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint \"users_name_unique\"\nDETAIL:  Key (name)=(?) already exists. (Connection: pgsql, SQL: insert into \"users\" (\"name\", \"age\") values (?, ?))",
+    ],
 ]);
 
 it('leaves text without secrets or personal data alone', function (string $text): void {
@@ -39,8 +165,9 @@ it('leaves text without secrets or personal data alone', function (string $text)
 })->with([
     'times' => '[2026-11-05 12:00:01] production.ERROR: retried at 12:00:01',
     'static calls that read as hex' => 'DB::table() Facade::__callStatic() Bad::method() Add::x()',
-    'quotes outside a query' => "Undefined array key 'name'",
+    'quotes outside a database error' => "Undefined array key 'name'",
     'query parameters named like a secret' => '/posts?page=2&keyword=foo&monkey=1',
+    'the names in a database error' => 'SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint "users_email_unique"',
 ]);
 
 it('leaves the data of a mask turned off alone', function (MaskEnum $mask, string $text): void {
@@ -51,7 +178,8 @@ it('leaves the data of a mask turned off alone', function (MaskEnum $mask, strin
     'user IDs' => [MaskEnum::UserIds, '{"userId":42}'],
     'IPv4 addresses' => [MaskEnum::IpAddresses, 'Too many attempts from 203.0.113.7'],
     'IPv6 addresses' => [MaskEnum::IpAddresses, 'client 2001:db8::1 refused'],
-    'SQL values' => [MaskEnum::SqlValues, "SQL: select * from `users` where `name` = 'Some Nick'"],
+    'SQL values' => [MaskEnum::SqlValues, "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'jane' for key 'users.users_name_unique' (Connection: mysql, SQL: insert into `users` (`name`, `age`) values (jane, 42))"],
+    'values of PostgreSQL' => [MaskEnum::SqlValues, 'DETAIL:  Key (email)=(jane) already exists. Failing row contains (1, jane).'],
 ]);
 
 it('masks the patterns of the application before the built-in ones', function (): void {

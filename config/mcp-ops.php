@@ -141,7 +141,7 @@ return [
         'ip_addresses' => true,
         // The "userId" Laravel adds to the context of a reported exception, and the key in a model tag of a queued job.
         'user_ids' => true,
-        // Quoted values in a query after "SQL:".
+        // Values in a database error: all of a query after "SQL:" but its shape, and the values its driver names.
         'sql_values' => true,
         // Quoted arguments of the calls in a stack trace.
         'call_arguments' => true,
