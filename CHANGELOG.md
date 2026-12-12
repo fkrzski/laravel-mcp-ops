@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `health` (`HealthTool`) answers `opcache.usedMemory` with `null` when PHP reports it below zero, as PHP 8.5.9 and older do in the threads of a ZTS build such as FrankenPHP ([#8](https://github.com/fkrzski/laravel-mcp-ops/issues/8)).
+- `sql_values` (`LogRedactionService`) keeps only the keywords, functions, operators and quoted names of a query after `SQL:`, where Laravel writes the bindings without quotes, and masks the values a database driver names in its message, such as MySQL's `Duplicate entry '?'` and PostgreSQL's `Key (email)=(?)`. The quoted names of keys and columns in a line with `SQLSTATE[` go with them ([#9](https://github.com/fkrzski/laravel-mcp-ops/issues/9)).
 
 ## [0.1.1] - 2026-12-10
 
