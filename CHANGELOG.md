@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-13
+
 ### Fixed
 
 - `health` (`HealthTool`) answers `opcache.usedMemory` with `null` when PHP reports it below zero, as PHP 8.5.9 and older do in the threads of a ZTS build such as FrankenPHP ([#8](https://github.com/fkrzski/laravel-mcp-ops/issues/8)).
@@ -39,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mcp-ops.ability` limits the tools to a Gate ability, `mcp-ops.tools` turns single tools off and `mcp-ops.limits` caps the size of every answer.
 - `mcp-ops:install` publishes `config/mcp-ops.php`, and `php artisan about` shows what the package sees in an `Mcp Ops` section.
 
-[Unreleased]: https://github.com/fkrzski/laravel-mcp-ops/compare/0.1.1...HEAD
+[Unreleased]: https://github.com/fkrzski/laravel-mcp-ops/compare/0.1.2...HEAD
+[0.1.2]: https://github.com/fkrzski/laravel-mcp-ops/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/fkrzski/laravel-mcp-ops/compare/0.1.0...0.1.1
 [0.1.0]: https://github.com/fkrzski/laravel-mcp-ops/releases/tag/0.1.0
