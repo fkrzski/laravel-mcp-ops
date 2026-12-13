@@ -16,6 +16,11 @@ process manager keep that output in a file:
 ],
 ```
 
+A source never reads the files Caddy's own `output file` rolls, at 100 MiB by default, as they are named by
+the time of the roll: after the first roll, `requests` sees the current file alone. Keep Caddy's output with
+a process manager, as above, or set `roll_disabled` and rotate the file into `server.log.1` to
+`server.log.5` uncompressed, as logrotate does with `copytruncate` and without `compress`.
+
 ## Reading the log
 
 - Only the `handled request` entries of Caddy's access logger (`http.log.access` and the loggers under
