@@ -56,3 +56,8 @@ jobs:
       env:
         DOCS_DEPLOY_HOOK: ${{ secrets.DOCS_DEPLOY_HOOK }}
       run: curl -fsS -X POST "$DOCS_DEPLOY_HOOK"
+
+    - name: Trigger docs deploy
+      env:
+        DOCS_DEPLOY_HOOK: ${{ secrets.DEPLOY_HOOK }}
+      run: curl -fsS -X POST "$DEPLOY_HOOK"
