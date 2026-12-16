@@ -43,29 +43,31 @@ it('says which config key is wrong', function (array $config, string $message): 
     'backups that are not a number' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'backups' => '5'], 'mcp-ops.sources.app.backups must be a whole number from 0 up.'],
 ]);
 
-it('names the files of a daily log by the days of the period, newest first', function (string $path, array $names): void {
-    $source = new LogSource('app', LogFormatEnum::Monolog, $path, daily: true, backups: 0);
+it('lists the days of the period a daily log holds, newest first, each as it is or gzipped', function (string $name, string $extension): void {
+    foreach ([['', ''], ['-2026-11-02', ''], ['-2026-11-03', '.gz'], ['-2026-11-04', ''], ['-2026-11-04', '.gz'], ['-2026-11-05', ''], ['-2026-11-06', '']] as [$day, $gzip]) {
+        File::put($this->logDirectory.'/'.$name.$day.$extension.$gzip, '');
+    }
 
-    expect($source->fileNames(CarbonImmutable::parse('2026-11-03'), CarbonImmutable::parse('2026-11-05')))->toBe($names);
+    File::put($this->logDirectory.'/other-2026-11-04'.$extension, '');
+    $source = new LogSource('app', LogFormatEnum::Monolog, $this->logDirectory.'/'.$name.$extension, daily: true, backups: 0);
+
+    expect($source->periodFiles(CarbonImmutable::parse('2026-11-03'), CarbonImmutable::parse('2026-11-05')))
+        ->toBe([$name.'-2026-11-05'.$extension, $name.'-2026-11-04'.$extension, $name.'-2026-11-03'.$extension.'.gz']);
 })->with([
-    'with an extension' => ['/var/log/laravel.log', ['laravel-2026-11-05.log', 'laravel-2026-11-04.log', 'laravel-2026-11-03.log']],
-    'without one' => ['/var/log/worker', ['worker-2026-11-05', 'worker-2026-11-04', 'worker-2026-11-03']],
+    'with an extension' => ['laravel', '.log'],
+    'without one' => ['worker', ''],
 ]);
 
-it('names one daily file for a period of one day', function (): void {
-    $source = new LogSource('app', LogFormatEnum::Monolog, '/var/log/laravel.log', daily: true, backups: 0);
+it('lists the file and its backups whatever the days, each backup as it is or gzipped', function (): void {
+    foreach (['horizon.log', 'horizon.log.1', 'horizon.log.1.gz', 'horizon.log.2.gz', 'horizon.log.4', 'horizon.log.5.gz'] as $file) {
+        File::put($this->logDirectory.'/'.$file, '');
+    }
 
-    expect($source->fileNames(CarbonImmutable::parse('2026-11-05'), CarbonImmutable::parse('2026-11-05')))->toBe(['laravel-2026-11-05.log']);
+    $source = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', daily: false, backups: 4);
+
+    expect($source->periodFiles(CarbonImmutable::parse('2026-11-05'), CarbonImmutable::parse('2026-11-05')))
+        ->toBe(['horizon.log', 'horizon.log.1', 'horizon.log.2.gz', 'horizon.log.4']);
 });
-
-it('names the file and its backups whatever the days', function (int $backups, array $names): void {
-    $source = new LogSource('app', LogFormatEnum::Console, '/var/log/horizon.log', daily: false, backups: $backups);
-
-    expect($source->fileNames(CarbonImmutable::parse('2026-11-05'), CarbonImmutable::parse('2026-11-05')))->toBe($names);
-})->with([
-    'none' => [0, ['horizon.log']],
-    'two' => [2, ['horizon.log', 'horizon.log.1', 'horizon.log.2']],
-]);
 
 it('finds the oldest backup that exists', function (): void {
     foreach (['horizon.log', 'horizon.log.1', 'horizon.log.3', 'horizon.log.9'] as $file) {
@@ -101,14 +103,14 @@ it('finds no daily file in a directory that does not exist', function (): void {
 });
 
 it('lists the files a source holds now, newest first', function (bool $daily, array $files): void {
-    foreach (['horizon.log', 'horizon.log.2', 'horizon.log.4', 'horizon-2026-11-02.log', 'horizon-2026-11-04.log', 'horizon-worker.log', 'other.log'] as $file) {
+    foreach (['horizon.log', 'horizon.log.2', 'horizon.log.3.gz', 'horizon.log.4', 'horizon-2026-11-02.log', 'horizon-2026-11-03.log.gz', 'horizon-2026-11-04.log', 'horizon-worker.log', 'other.log'] as $file) {
         File::put($this->logDirectory.'/'.$file, '');
     }
 
     expect(new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', $daily, backups: 3)->existingFiles())->toBe($files);
 })->with([
-    'daily' => [true, ['horizon-2026-11-04.log', 'horizon-2026-11-02.log']],
-    'with backups' => [false, ['horizon.log', 'horizon.log.2']],
+    'daily' => [true, ['horizon-2026-11-04.log', 'horizon-2026-11-03.log.gz', 'horizon-2026-11-02.log']],
+    'with backups' => [false, ['horizon.log', 'horizon.log.2', 'horizon.log.3.gz']],
 ]);
 
 it('puts every file of the source next to its path', function (): void {

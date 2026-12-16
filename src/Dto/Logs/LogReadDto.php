@@ -15,8 +15,8 @@ final readonly class LogReadDto
      * @param  string  $from  Y-m-d; the oldest day of the source for a period without a first day.
      * @param  string  $until  Y-m-d.
      * @param  string|null  $oldestDay  The day of the oldest entry the source still holds.
-     * @param  bool  $incomplete  scan_bytes ran out before the read got to the start of the period.
-     * @param  string|null  $readBackTo  The time of the oldest record read before scan_bytes ran out, Y-m-d H:i:s.
+     * @param  bool  $incomplete  The read stopped at scan_bytes before the start of the period.
+     * @param  string|null  $readBackTo  The time of the oldest record read, Y-m-d H:i:s, or the end of until when none was.
      * @param  LogCursor|null  $next  Where the next page starts, once the read stopped before the start of the period.
      */
     public function __construct(

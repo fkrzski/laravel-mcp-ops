@@ -69,7 +69,8 @@ final readonly class LogEntryService
             note: 'Newest entries first. A monolog entry keeps frame #0 and the frames outside vendor/ of each stack trace; the vendor frames between them are only counted. '
                 .$this->monologRecordService->shorteningNote().' '
                 .'The masks in meta are applied, and phrase is matched against this shortened, masked text. Pass nextCursor back as cursor for older entries; it is null once nothing older is left. '
-                .sprintf('A page holds at most %d entries and about %s characters, and stops after reading %s of log, so with a rare level or phrase it can come back short or empty while nextCursor is still set: keep following it.', $query->limit, number_format($limits->pageCharacters), $limits->scanBudget()),
+                .sprintf('A page holds at most %d entries and about %s characters, and stops after reading %s of log, so with a rare level or phrase it can come back short or empty while nextCursor is still set: keep following it. ', $query->limit, number_format($limits->pageCharacters), $limits->scanBudget())
+                .sprintf('A gzipped file of the log that inflates to more than %s is never read, so nextCursor is null at it too.', $limits->scanBudget()),
         );
     }
 

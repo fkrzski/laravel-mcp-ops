@@ -578,3 +578,87 @@ it('names the file it may not read and the config key to check', function (strin
     'the oldest file' => 'horizon.log.1',
     'a file of the period' => 'horizon.log',
 ])->skipOnWindows();
+
+function damagedGzip(): string
+{
+    $gzip = (string) gzencode(implode('', array_map(static fn (int $line): string => sprintf("  2026-11-04 10:00:00 App\\Jobs\\SendMailJob %s DONE\n", md5((string) $line)), range(0, 999))));
+
+    return substr($gzip, 0, 100).str_repeat("\0", 500).substr($gzip, 600);
+}
+
+it('reads a gzipped backup as the backup it was, and the oldest day from the first lines of one', function (): void {
+    writeGzippedLogFile($this->logDirectory, 'horizon.log.2.gz', ["  2026-11-03 08:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+    writeGzippedLogFile($this->logDirectory, 'horizon.log.1.gz', [
+        "  2026-11-04 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n",
+        "  2026-11-04 11:00:00 App\\Jobs\\SendMailJob ........ 1s FAIL\n",
+        "  2026-11-05 00:00:01 App\\Jobs\\SendMailJob ........ 1s DONE\n",
+    ]);
+    writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+
+    [$records, $read] = readLogRecords($this->horizon, from: '2026-11-04');
+
+    expect(logRecordTimes($records))->toBe(['2026-11-04 11:00:00', '2026-11-04 10:00:00'])
+        ->and($read)->toEqual(new LogReadDto('horizon', '2026-11-04', '2026-11-04', oldestDay: '2026-11-03', incomplete: false, readBackTo: null, next: null));
+});
+
+it('reads on from a cursor into a gzipped backup at the same record after a rotation renamed it', function (): void {
+    $line = static fn (int $second): string => sprintf("  2026-11-05 10:00:%02d App\\Jobs\\SendMailJob ........ 1s DONE\n", $second);
+    writeGzippedLogFile($this->logDirectory, 'horizon.log.1.gz', array_map($line, [0, 1, 2, 3]));
+    writeLogFile($this->logDirectory, 'horizon.log', [$line(4)]);
+
+    [$first, $read] = readLogRecords($this->horizon, stopAfter: 3);
+    rename($this->logDirectory.'/horizon.log.1.gz', $this->logDirectory.'/horizon.log.2.gz');
+    rename($this->logDirectory.'/horizon.log', $this->logDirectory.'/horizon.log.1');
+    writeLogFile($this->logDirectory, 'horizon.log', [$line(5)]);
+
+    expect($read->next?->inode)->toBe(fileinode($this->logDirectory.'/horizon.log.2.gz'))
+        ->and(logRecordTimes([...$first, ...readLogRecords($this->horizon, cursor: $read->next)[0]]))
+        ->toBe(['2026-11-05 10:00:04', '2026-11-05 10:00:03', '2026-11-05 10:00:02', '2026-11-05 10:00:01', '2026-11-05 10:00:00']);
+});
+
+it('leaves a gzipped file that inflates to more than scan_bytes unread, at the oldest record read before it', function (): void {
+    $backup = ["  2026-11-05 09:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n", "  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"];
+    $new = "  2026-11-05 11:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n";
+    writeGzippedLogFile($this->logDirectory, 'horizon.log.1.gz', $backup);
+    writeLogFile($this->logDirectory, 'horizon.log', [$new]);
+
+    expect(readLogRecords($this->horizon, limits: logLimits(scanBytes: strlen(implode('', $backup)) - 1)))->toEqual([
+        [new ConsoleLineDto('2026-11-05', '11:00:00', rtrim($new, "\n"), ownTime: true)],
+        new LogReadDto('horizon', '2026-11-05', '2026-11-05', oldestDay: '2026-11-05', incomplete: true, readBackTo: '2026-11-05 11:00:00', next: null),
+    ]);
+});
+
+it('reads a gzipped file only while it inflates to scan_bytes at most, back to the end of the period before any record', function (int $spare, array $times, string $readBackTo): void {
+    $backup = ["  2026-11-04 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n", "  2026-11-04 11:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"];
+    writeGzippedLogFile($this->logDirectory, 'horizon.log.1.gz', $backup);
+    writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+
+    [$records, $read] = readLogRecords($this->horizon, from: '2026-11-04', limits: logLimits(scanBytes: strlen(implode('', $backup)) + $spare));
+
+    expect(logRecordTimes($records))->toBe($times)
+        ->and($read)->toHaveProperties(['incomplete' => true, 'readBackTo' => $readBackTo]);
+})->with([
+    'inflating to scan_bytes' => [0, ['2026-11-04 11:00:00', '2026-11-04 10:00:00'], '2026-11-04 10:00:00'],
+    'inflating to a byte more' => [-1, [], '2026-11-04 23:59:59'],
+]);
+
+it('says a gzipped file needs the zlib extension of PHP', function (): void {
+    writeGzippedLogFile($this->logDirectory, 'horizon.log.1.gz', ["  2026-11-04 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+    writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+    stream_wrapper_unregister('compress.zlib');
+
+    try {
+        expect(fn (): array => readLogRecords($this->horizon))
+            ->toThrow(UnreadableLogException::class, 'Reading horizon.log.1.gz of horizon, which is gzipped, needs the zlib extension of PHP.');
+    } finally {
+        stream_wrapper_restore('compress.zlib');
+    }
+});
+
+it('stops at a damaged gzip file, which never reads to its end', function (): void {
+    File::put($this->logDirectory.'/horizon.log.1.gz', damagedGzip());
+    writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+
+    expect(fn (): array => readLogRecords($this->horizon, from: '2026-11-04'))
+        ->toThrow(UnreadableLogException::class, 'horizon.log.1.gz of horizon is a damaged gzip file, which cannot be inflated.');
+});

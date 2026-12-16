@@ -317,7 +317,7 @@ it('leaves the space out while the storage directory is not there', function ():
     expect(readHealth()->disk)->toHaveProperties(['freeBytes' => null, 'totalBytes' => null]);
 });
 
-it('tells what the files of each log source take', function (): void {
+it('tells what the files of each log source take on disk, the gzipped ones compressed', function (): void {
     config(['mcp-ops.sources' => [
         'laravel' => ['format' => 'monolog', 'path' => $this->directory.'/laravel.log', 'rotation' => 'daily'],
         'horizon' => ['format' => 'console', 'path' => $this->directory.'/horizon.log', 'backups' => 2],
@@ -326,11 +326,13 @@ it('tells what the files of each log source take', function (): void {
     File::put($this->directory.'/laravel-2026-11-04.log', str_repeat('a', 100));
     File::put($this->directory.'/laravel-2026-11-05.log', str_repeat('a', 50));
     File::put($this->directory.'/horizon.log', str_repeat('a', 7));
+    File::put($this->directory.'/horizon.log.1.gz', (string) gzencode(str_repeat('a', 1_000)));
     File::put($this->directory.'/horizon.log.2', str_repeat('a', 3));
+    $gzipped = strlen((string) gzencode(str_repeat('a', 1_000)));
 
     expect(readHealth()->disk->logs)->toEqual([
         new LogFilesDto('laravel', files: 2, bytes: 150),
-        new LogFilesDto('horizon', files: 2, bytes: 10),
+        new LogFilesDto('horizon', files: 3, bytes: 10 + $gzipped),
         new LogFilesDto('cron', files: 0, bytes: 0),
     ]);
 });

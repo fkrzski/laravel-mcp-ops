@@ -8,10 +8,20 @@ use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use RuntimeException;
 
 /**
- * A log source without any file yet, with a file the application may not read, or with one that got shorter while it was read.
+ * A log source without any file yet, or with a file the application cannot read whole.
  */
 final class UnreadableLogException extends RuntimeException
 {
+    public static function withoutZlib(LogSource $source, string $file): self
+    {
+        return new self("Reading {$file} of {$source->name}, which is gzipped, needs the zlib extension of PHP.");
+    }
+
+    public static function damaged(LogSource $source, string $file): self
+    {
+        return new self("{$file} of {$source->name} is a damaged gzip file, which cannot be inflated.");
+    }
+
     public static function missing(LogSource $source): self
     {
         return new self("No log file of {$source->name} exists yet. Check mcp-ops.sources.{$source->name}.path.");

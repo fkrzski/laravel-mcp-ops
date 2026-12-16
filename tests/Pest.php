@@ -236,6 +236,14 @@ function writeLogFile(string $directory, string $file, array $records): void
 }
 
 /**
+ * @param  list<string>  $records
+ */
+function writeGzippedLogFile(string $directory, string $file, array $records): void
+{
+    File::put($directory.'/'.$file, (string) gzencode(implode('', $records)));
+}
+
+/**
  * A command route file of the console kernel, like routes/console.php: only the console kernel loads it, so the Schedule stays empty until a tool loads it.
  *
  * @param  string  $definitions  PHP code that may use the Artisan and Schedule facades.

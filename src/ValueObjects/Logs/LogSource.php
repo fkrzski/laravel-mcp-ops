@@ -9,12 +9,15 @@ use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogConfigException;
 
 /**
- * One log from mcp-ops.sources: its files all sit next to path.
+ * One log from mcp-ops.sources: its files all sit next to path, and each of them but path may be gzipped.
  *
  * @template-covariant TFormat of LogFormatEnum = LogFormatEnum
  */
 final readonly class LogSource
 {
+    /** Such as laravel-2026-12-10.log. */
+    private const string DAILY_FILE = '~^(?<name>%1$s-(?<time>\d{4}-\d{2}-\d{2})%2$s)(?:\.gz)?$~';
+
     /**
      * @param  TFormat  $format
      * @param  bool  $daily  Files named {name}-Y-m-d next to path, as Laravel's daily channel writes them.
@@ -73,25 +76,15 @@ final readonly class LogSource
     }
 
     /**
-     * Newest first: the days of the period with daily rotation, otherwise path and its backups whatever the days.
+     * Newest first, the files of the period that exist.
      *
      * @param  CarbonImmutable  $from  The start of a day.
      * @param  CarbonImmutable  $until  The start of a day.
      * @return list<string>
      */
-    public function fileNames(CarbonImmutable $from, CarbonImmutable $until): array
+    public function periodFiles(CarbonImmutable $from, CarbonImmutable $until): array
     {
-        if (! $this->daily) {
-            return $this->rotatedFileNames();
-        }
-
-        $names = [];
-
-        for ($day = $until; $day >= $from; $day = $day->subDay()) {
-            $names[] = $this->dailyFileName($day->toDateString());
-        }
-
-        return $names;
+        return $this->daily ? $this->dailyFiles($from->toDateString(), $until->toDateString()) : $this->rotatedFiles();
     }
 
     /**
@@ -103,27 +96,13 @@ final readonly class LogSource
     }
 
     /**
-     * Newest first, the files the source holds now: every day of a daily log, otherwise path and the backups that exist.
+     * Newest first, the files the source holds now.
      *
      * @return list<string>
      */
     public function existingFiles(): array
     {
-        if (! $this->daily) {
-            return array_values(array_filter($this->rotatedFileNames(), fn (string $name): bool => is_file($this->filePath($name))));
-        }
-
-        $pattern = str_replace('%', '\d{4}-\d{2}-\d{2}', '~^'.preg_quote($this->dailyFileName('%'), '~').'$~');
-        $names = [];
-
-        // glob() sorts by name, and the date in the name sorts the days.
-        foreach (glob($this->filePath('*')) ?: [] as $path) {
-            if (preg_match($pattern, basename($path)) === 1) {
-                array_unshift($names, basename($path));
-            }
-        }
-
-        return $names;
+        return $this->daily ? array_column($this->datedFiles(self::DAILY_FILE), 'file') : $this->rotatedFiles();
     }
 
     public function filePath(string $name): string
@@ -134,21 +113,61 @@ final readonly class LogSource
     /**
      * @return list<string>
      */
-    private function rotatedFileNames(): array
+    private function currentFile(): array
     {
-        $names = [basename($this->path)];
-
-        for ($backup = 1; $backup <= $this->backups; $backup++) {
-            $names[] = basename($this->path).'.'.$backup;
-        }
-
-        return $names;
+        return is_file($this->path) ? [basename($this->path)] : [];
     }
 
-    private function dailyFileName(string $day): string
+    /**
+     * @return list<string>
+     */
+    private function rotatedFiles(): array
+    {
+        $files = $this->currentFile();
+
+        for ($backup = 1; $backup <= $this->backups; $backup++) {
+            $file = basename($this->path).'.'.$backup;
+
+            // Both exist while it is being gzipped, and only it is whole then.
+            if (is_file($this->filePath($file))) {
+                $files[] = $file;
+            } elseif (is_file($this->filePath($file.'.gz'))) {
+                $files[] = $file.'.gz';
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function dailyFiles(string $fromDay, string $untilDay): array
+    {
+        return array_column(array_filter(
+            $this->datedFiles(self::DAILY_FILE),
+            static fn (array $file): bool => $file['day'] >= $fromDay && $file['day'] <= $untilDay,
+        ), 'file');
+    }
+
+    /**
+     * @return list<array{file: string, day: string}>
+     */
+    private function datedFiles(string $pattern): array
     {
         $file = pathinfo($this->path);
+        $pattern = sprintf($pattern, preg_quote($file['filename'], '~'), isset($file['extension']) ? preg_quote('.'.$file['extension'], '~') : '');
+        $files = [];
 
-        return $file['filename'].'-'.$day.(isset($file['extension']) ? '.'.$file['extension'] : '');
+        // glob() sorts a file before its .gz, so ??= keeps the file.
+        foreach (glob($this->filePath('*')) ?: [] as $path) {
+            if (preg_match($pattern, basename($path), $match) === 1) {
+                $files[$match['name']] ??= ['file' => basename($path), 'day' => substr($match['time'], 0, 10)];
+            }
+        }
+
+        krsort($files);
+
+        return array_values($files);
     }
 }

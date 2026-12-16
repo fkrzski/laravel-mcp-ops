@@ -57,6 +57,9 @@ return [
     | - backups: without daily rotation, how many rotated copies path.1 to
     |   path.N are read after path. 0 reads path alone.
     |
+    | Every file but path may be gzipped, such as path.1.gz, which takes
+    | the zlib extension of PHP to read.
+    |
     */
 
     'sources' => [

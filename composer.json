@@ -31,6 +31,7 @@
         "symfony/var-dumper": "^8.0.8"
     },
     "suggest": {
+        "ext-zlib": "Required to read gzipped log files, such as the rolls of Caddy and the backups logrotate compresses.",
         "laravel/horizon": "Required by the queues tool, which reads the state of Horizon from Redis (^5.50)."
     },
     "autoload": {
