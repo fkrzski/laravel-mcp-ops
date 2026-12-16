@@ -43,12 +43,12 @@ pest()->tia()
     ->defaultBranch('master');
 
 /**
- * Every tool of the package visible: an access source for requests, a schedule source and Horizon.
+ * Every tool of the package visible: a caddy source for requests, a schedule source and Horizon.
  */
 function showEveryTool(): void
 {
     config([
-        'mcp-ops.sources.server' => ['format' => 'access', 'path' => storage_path('logs/server.log')],
+        'mcp-ops.sources.server' => ['format' => 'caddy', 'path' => storage_path('logs/server.log')],
         'mcp-ops.schedule.source' => 'laravel',
     ]);
     fakeHorizon();
@@ -167,7 +167,7 @@ function exceptionLogCause(string $class, string $message, string $thrownAt, arr
  *
  * @param  array<string, mixed>  $changes  Fields to set by their dot path, or to leave out with null.
  */
-function accessLogLine(string $time, string $method = 'GET', string $uri = '/', int $status = 200, float $duration = 0.012_34, array $changes = []): string
+function caddyLogLine(string $time, string $method = 'GET', string $uri = '/', int $status = 200, float $duration = 0.012_34, array $changes = []): string
 {
     $entry = [
         'level' => 'info',

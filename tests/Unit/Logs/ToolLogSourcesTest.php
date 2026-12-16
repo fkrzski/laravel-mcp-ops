@@ -17,12 +17,12 @@ mutates(ToolLogSources::class, ToolEnum::class);
 function toolLogSources(ToolEnum $tool): ToolLogSources
 {
     return LogSources::fromConfig([
-        'server' => ['format' => 'access', 'path' => '/var/log/server.log'],
+        'server' => ['format' => 'caddy', 'path' => '/var/log/server.log'],
         'horizon' => ['format' => 'console', 'path' => '/var/log/horizon.log'],
         'laravel' => ['format' => 'monolog', 'path' => '/var/log/laravel.log'],
         'cron' => ['format' => 'console', 'path' => '/var/log/cron.log', 'backups' => 2],
         'audit' => ['format' => 'monolog', 'path' => '/var/log/audit.log'],
-        'proxy' => ['format' => 'access', 'path' => '/var/log/proxy.log'],
+        'proxy' => ['format' => 'caddy', 'path' => '/var/log/proxy.log'],
     ])->for($tool);
 }
 
@@ -61,7 +61,7 @@ it('refuses a source the tool does not read', function (ToolEnum $tool, string $
 ]);
 
 it('has no default while no source is in a format the tool reads', function (): void {
-    $sources = LogSources::fromConfig(['server' => ['format' => 'access', 'path' => '/var/log/server.log']])->for(ToolEnum::Exceptions);
+    $sources = LogSources::fromConfig(['server' => ['format' => 'caddy', 'path' => '/var/log/server.log']])->for(ToolEnum::Exceptions);
 
     expect($sources->names())->toBeEmpty()
         ->and(static fn (): LogSource => $sources->default())->toThrow(InvalidLogConfigException::class, 'mcp-ops.sources holds no source in the monolog format, which exceptions reads.');

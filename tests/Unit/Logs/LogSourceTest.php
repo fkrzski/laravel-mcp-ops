@@ -6,7 +6,7 @@ use Carbon\CarbonImmutable;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogConfigException;
-use Fkrzski\LaravelMcpOps\Support\Logs\AccessFormat;
+use Fkrzski\LaravelMcpOps\Support\Logs\CaddyFormat;
 use Fkrzski\LaravelMcpOps\Support\Logs\ConsoleFormat;
 use Fkrzski\LaravelMcpOps\Support\Logs\MonologFormat;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
@@ -26,23 +26,24 @@ it('reads a source from its config', function (array $config, LogSource $source)
     expect(LogSource::fromConfig('app', $config))->toEqual($source);
 })->with([
     'rotated daily' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'rotation' => 'daily'], new LogSource('app', LogFormatEnum::Monolog, '/var/log/app.log', LogRotationEnum::Daily)],
-    'rolled by Caddy' => [['format' => 'access', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'], new LogSource('app', LogFormatEnum::Access, '/var/log/caddy.log', LogRotationEnum::Caddy)],
+    'rolled by Caddy' => [['format' => 'caddy', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'], new LogSource('app', LogFormatEnum::Caddy, '/var/log/caddy.log', LogRotationEnum::Caddy)],
     'with backups' => [['format' => 'console', 'path' => '/var/log/app.log', 'backups' => 3], new LogSource('app', LogFormatEnum::Console, '/var/log/app.log', backups: 3)],
     'a single file' => [['format' => 'console', 'path' => '/var/log/app.log', 'rotation' => null], new LogSource('app', LogFormatEnum::Console, '/var/log/app.log')],
-    'an access log' => [['format' => 'access', 'path' => '/var/log/server.log', 'backups' => 5], new LogSource('app', LogFormatEnum::Access, '/var/log/server.log', backups: 5)],
+    'an access log' => [['format' => 'caddy', 'path' => '/var/log/server.log', 'backups' => 5], new LogSource('app', LogFormatEnum::Caddy, '/var/log/server.log', backups: 5)],
+    'caddy by its name of 0.1' => [['format' => 'access', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'], new LogSource('app', LogFormatEnum::Caddy, '/var/log/caddy.log', LogRotationEnum::Caddy)],
 ]);
 
 it('says which config key is wrong', function (array $config, string $message): void {
     expect(static fn (): LogSource => LogSource::fromConfig('app', $config))->toThrow(InvalidLogConfigException::class, $message);
 })->with([
-    'no format' => [['path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console or access.'],
-    'an unknown format' => [['format' => 'json', 'path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console or access.'],
-    'a format that is not text' => [['format' => 1, 'path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console or access.'],
+    'no format' => [['path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console or caddy.'],
+    'an unknown format' => [['format' => 'json', 'path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console or caddy.'],
+    'a format that is not text' => [['format' => 1, 'path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console or caddy.'],
     'no path' => [['format' => 'monolog'], 'mcp-ops.sources.app.path must be the full path of a log file.'],
     'an empty path' => [['format' => 'monolog', 'path' => ''], 'mcp-ops.sources.app.path must be the full path of a log file.'],
     'an unknown rotation' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'rotation' => 'weekly'], 'mcp-ops.sources.app.rotation must be daily, caddy or left out.'],
     'a rotation that is not text' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'rotation' => true], 'mcp-ops.sources.app.rotation must be daily, caddy or left out.'],
-    'the rolls of Caddy in another format' => [['format' => 'console', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'], 'mcp-ops.sources.app.rotation can be caddy only in the access format.'],
+    'the rolls of Caddy in another format' => [['format' => 'console', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'], 'mcp-ops.sources.app.rotation can be caddy only in the caddy format.'],
     'negative backups' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'backups' => -1], 'mcp-ops.sources.app.backups must be a whole number from 0 up.'],
     'backups that are not a number' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'backups' => '5'], 'mcp-ops.sources.app.backups must be a whole number from 0 up.'],
 ]);
@@ -92,7 +93,7 @@ it('lists the file and the rolls of Caddy newest first, by the time of the roll 
         File::put($this->logDirectory.'/'.$file, '');
     }
 
-    expect(new LogSource('caddy', LogFormatEnum::Access, $this->logDirectory.'/caddy.log', LogRotationEnum::Caddy)->existingFiles())->toBe([
+    expect(new LogSource('caddy', LogFormatEnum::Caddy, $this->logDirectory.'/caddy.log', LogRotationEnum::Caddy)->existingFiles())->toBe([
         'caddy.log',
         'caddy-2026-11-05T00-00-00-time.log',
         'caddy-2026-11-04T09-30-00.500-size_10.log',
@@ -108,7 +109,7 @@ it('lists the rolls of Caddy that can hold a day of the period, give or take a d
         File::put($this->logDirectory.'/'.$file, '');
     }
 
-    $source = new LogSource('caddy', LogFormatEnum::Access, $this->logDirectory.'/caddy.log', LogRotationEnum::Caddy);
+    $source = new LogSource('caddy', LogFormatEnum::Caddy, $this->logDirectory.'/caddy.log', LogRotationEnum::Caddy);
 
     expect($source->periodFiles(CarbonImmutable::parse($day), CarbonImmutable::parse($day)))->toBe($files);
 })->with([
@@ -139,7 +140,7 @@ it('finds the oldest day of a daily log among the other files of its directory',
 it('finds no oldest file while the source has none', function (?LogRotationEnum $rotation): void {
     File::put($this->logDirectory.'/other.log', '');
 
-    expect(new LogSource('app', LogFormatEnum::Access, $this->logDirectory.'/app.log', $rotation, backups: 2)->oldestFile())->toBeNull();
+    expect(new LogSource('app', LogFormatEnum::Caddy, $this->logDirectory.'/app.log', $rotation, backups: 2)->oldestFile())->toBeNull();
 })->with([
     'daily' => [LogRotationEnum::Daily],
     'rolled by Caddy' => [LogRotationEnum::Caddy],
@@ -170,7 +171,7 @@ it('tells whether it is in one of the formats a tool reads', function (): void {
     $source = LogSource::fromConfig('horizon', ['format' => 'console', 'path' => '/var/log/horizon.log']);
 
     expect($source->isInFormat(LogFormatEnum::Monolog, LogFormatEnum::Console))->toBeTrue()
-        ->and($source->isInFormat(LogFormatEnum::Access))->toBeFalse();
+        ->and($source->isInFormat(LogFormatEnum::Caddy))->toBeFalse();
 });
 
 it('tells which formats carry a level', function (LogFormatEnum $format, bool $hasLevels): void {
@@ -178,7 +179,7 @@ it('tells which formats carry a level', function (LogFormatEnum $format, bool $h
 })->with([
     'monolog' => [LogFormatEnum::Monolog, true],
     'console' => [LogFormatEnum::Console, false],
-    'access' => [LogFormatEnum::Access, false],
+    'caddy' => [LogFormatEnum::Caddy, false],
 ]);
 
 it('reads each format through its implementation', function (LogFormatEnum $format, string $implementation): void {
@@ -186,5 +187,5 @@ it('reads each format through its implementation', function (LogFormatEnum $form
 })->with([
     'monolog' => [LogFormatEnum::Monolog, MonologFormat::class],
     'console' => [LogFormatEnum::Console, ConsoleFormat::class],
-    'access' => [LogFormatEnum::Access, AccessFormat::class],
+    'caddy' => [LogFormatEnum::Caddy, CaddyFormat::class],
 ]);

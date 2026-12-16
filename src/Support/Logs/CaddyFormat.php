@@ -13,7 +13,7 @@ use Generator;
  *
  * @implements LogFormat<HandledRequestDto>
  */
-final readonly class AccessFormat implements LogFormat
+final readonly class CaddyFormat implements LogFormat
 {
     /** The access logger of Caddy, or one of the loggers a log directive names under it, such as http.log.access.log0. */
     private const string LOGGER = '~^http\.log\.access(?:\.|$)~';

@@ -12,7 +12,7 @@ use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 final readonly class RequestQueryDto
 {
     /**
-     * @param  LogSource<LogFormatEnum::Access>  $source
+     * @param  LogSource<LogFormatEnum::Caddy>  $source
      */
     public function __construct(
         public LogSource $source,

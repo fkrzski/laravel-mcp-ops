@@ -51,8 +51,8 @@ it('shows the ability, the sources and the masks configured', function (): void 
         'mcp-ops.sources' => [
             'laravel' => ['format' => 'monolog', 'path' => '/var/log/laravel.log', 'rotation' => 'daily'],
             'horizon' => ['format' => 'console', 'path' => '/var/log/horizon.log', 'backups' => 5],
-            'server' => ['format' => 'access', 'path' => '/var/log/server.log', 'backups' => 5],
-            'edge' => ['format' => 'access', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'],
+            'server' => ['format' => 'caddy', 'path' => '/var/log/server.log', 'backups' => 5],
+            'edge' => ['format' => 'caddy', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'],
         ],
         'mcp-ops.schedule.source' => 'horizon',
         'mcp-ops.masks' => ['emails' => false, 'ip_addresses' => false, 'user_ids' => false, 'sql_values' => false, 'call_arguments' => false],
@@ -62,7 +62,7 @@ it('shows the ability, the sources and the masks configured', function (): void 
     expect(mcpOpsAboutSection())->toBe([
         'tools' => 'log-entries, exceptions, schedule, health, queues, requests',
         'ability' => 'read-logs',
-        'log_sources' => 'laravel (monolog, daily), horizon (console, 5 backups), server (access, 5 backups), edge (access, caddy)',
+        'log_sources' => 'laravel (monolog, daily), horizon (console, 5 backups), server (caddy, 5 backups), edge (caddy, caddy)',
         'schedule_source' => 'horizon',
         'masks' => 'secrets, 1 custom',
     ]);

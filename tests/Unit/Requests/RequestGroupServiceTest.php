@@ -24,7 +24,7 @@ mutates(RequestGroupService::class, UnroutedGroupEnum::class);
 
 beforeEach(function (): void {
     $this->logDirectory = logDirectory();
-    $this->server = new LogSource('server', LogFormatEnum::Access, $this->logDirectory.'/server.log', backups: 1);
+    $this->server = new LogSource('server', LogFormatEnum::Caddy, $this->logDirectory.'/server.log', backups: 1);
 
     Route::get('/', static fn (): string => 'home')->name('home');
     Route::get('users/{user}', static fn (): string => 'user')->name('users.show');
@@ -36,7 +36,7 @@ afterEach(function (): void {
 });
 
 /**
- * @param  LogSource<LogFormatEnum::Access>  $source
+ * @param  LogSource<LogFormatEnum::Caddy>  $source
  */
 function groupRequests(
     LogSource $source,
@@ -58,7 +58,7 @@ function groupRequests(
 }
 
 /**
- * A group of the requests of one route and method, or of the ones no route takes when the method is null, each of them as large as accessLogLine() writes it.
+ * A group of the requests of one route and method, or of the ones no route takes when the method is null, each of them as large as caddyLogLine() writes it.
  *
  * @param  array{int, int, int, int}  $statuses  2xx to 5xx.
  * @param  array<int, int>  $errorStatuses
@@ -70,16 +70,16 @@ function requestGroup(?string $method, ?string $route, ?string $name, ?UnroutedG
 
 it('groups the requests of the period by route and method, splitting the ones no route takes by status', function (): void {
     writeLogFile($this->logDirectory, 'server.log', [
-        accessLogLine('2026-11-04 23:00:00', uri: '/users/1'),
-        accessLogLine('2026-11-05 09:00:00', uri: '/users/1', duration: 0.010_1),
-        accessLogLine('2026-11-05 09:01:00', uri: '/users/2?tab=stats', status: 500, duration: 0.030_1),
-        accessLogLine('2026-11-05 09:02:00', uri: '/users/3', status: 302, duration: 0.020_1),
-        accessLogLine('2026-11-05 09:03:00', 'HEAD', '/users/3', duration: 0.001),
-        accessLogLine('2026-11-05 09:04:00', 'POST', '/users', 201, 0.1),
-        accessLogLine('2026-11-05 09:05:00', uri: '/build/assets/app.js', status: 304, duration: 0.000_2),
-        accessLogLine('2026-11-05 09:06:00', uri: '/wp-login.php', status: 404, duration: 0.003),
-        accessLogLine('2026-11-05 09:07:00', 'DELETE', '/users/1', 405, 0.002),
-        accessLogLine('2026-11-05 09:08:00', uri: '/', status: 101, duration: 5),
+        caddyLogLine('2026-11-04 23:00:00', uri: '/users/1'),
+        caddyLogLine('2026-11-05 09:00:00', uri: '/users/1', duration: 0.010_1),
+        caddyLogLine('2026-11-05 09:01:00', uri: '/users/2?tab=stats', status: 500, duration: 0.030_1),
+        caddyLogLine('2026-11-05 09:02:00', uri: '/users/3', status: 302, duration: 0.020_1),
+        caddyLogLine('2026-11-05 09:03:00', 'HEAD', '/users/3', duration: 0.001),
+        caddyLogLine('2026-11-05 09:04:00', 'POST', '/users', 201, 0.1),
+        caddyLogLine('2026-11-05 09:05:00', uri: '/build/assets/app.js', status: 304, duration: 0.000_2),
+        caddyLogLine('2026-11-05 09:06:00', uri: '/wp-login.php', status: 404, duration: 0.003),
+        caddyLogLine('2026-11-05 09:07:00', 'DELETE', '/users/1', 405, 0.002),
+        caddyLogLine('2026-11-05 09:08:00', uri: '/', status: 101, duration: 5),
     ]);
 
     $groups = groupRequests($this->server, sort: RequestSortEnum::Count);
@@ -101,7 +101,7 @@ it('tells the times and response sizes at the nearest rank of every request of a
     // Written out of order, as concurrent requests end.
     $ranks = range(1, $requests);
     shuffle($ranks);
-    writeLogFile($this->logDirectory, 'server.log', array_map(static fn (int $rank): string => accessLogLine('2026-11-05 10:00:00', duration: $rank / 1_000, changes: ['size' => $rank]), $ranks));
+    writeLogFile($this->logDirectory, 'server.log', array_map(static fn (int $rank): string => caddyLogLine('2026-11-05 10:00:00', duration: $rank / 1_000, changes: ['size' => $rank]), $ranks));
 
     expect(groupRequests($this->server)->groups[0])->toHaveProperties([
         'requests' => $requests,
@@ -124,12 +124,12 @@ it('counts each status from 400 apart, lowest first', function (): void {
 
     // Read newest first, so the statuses come out of order.
     writeLogFile($this->logDirectory, 'server.log', [
-        accessLogLine('2026-11-05 09:00:00', uri: '/reports', status: 500),
-        accessLogLine('2026-11-05 09:01:00', uri: '/reports', status: 400),
-        accessLogLine('2026-11-05 09:02:00', uri: '/reports', status: 504),
-        accessLogLine('2026-11-05 09:03:00', uri: '/reports', status: 502),
-        accessLogLine('2026-11-05 09:04:00', uri: '/reports', status: 500),
-        accessLogLine('2026-11-05 09:05:00', uri: '/reports', status: 399),
+        caddyLogLine('2026-11-05 09:00:00', uri: '/reports', status: 500),
+        caddyLogLine('2026-11-05 09:01:00', uri: '/reports', status: 400),
+        caddyLogLine('2026-11-05 09:02:00', uri: '/reports', status: 504),
+        caddyLogLine('2026-11-05 09:03:00', uri: '/reports', status: 502),
+        caddyLogLine('2026-11-05 09:04:00', uri: '/reports', status: 500),
+        caddyLogLine('2026-11-05 09:05:00', uri: '/reports', status: 399),
     ]);
 
     expect(groupRequests($this->server)->groups[0])
@@ -139,10 +139,10 @@ it('counts each status from 400 apart, lowest first', function (): void {
 
 it('tells the response sizes at the nearest rank of the requests the log gives a size for', function (): void {
     writeLogFile($this->logDirectory, 'server.log', [
-        accessLogLine('2026-11-05 10:00:00', changes: ['size' => 300]),
-        accessLogLine('2026-11-05 10:01:00', changes: ['size' => null]),
-        accessLogLine('2026-11-05 10:02:00', changes: ['size' => 100]),
-        accessLogLine('2026-11-05 10:03:00', changes: ['size' => 200]),
+        caddyLogLine('2026-11-05 10:00:00', changes: ['size' => 300]),
+        caddyLogLine('2026-11-05 10:01:00', changes: ['size' => null]),
+        caddyLogLine('2026-11-05 10:02:00', changes: ['size' => 100]),
+        caddyLogLine('2026-11-05 10:03:00', changes: ['size' => 200]),
     ]);
 
     expect(groupRequests($this->server)->groups[0])->toHaveProperties(['requests' => 4, 'p50Bytes' => 200, 'maxBytes' => 300]);
@@ -150,15 +150,15 @@ it('tells the response sizes at the nearest rank of the requests the log gives a
 
 it('gives a group no response sizes when the log gives none for its requests', function (): void {
     writeLogFile($this->logDirectory, 'server.log', [
-        accessLogLine('2026-11-05 10:00:00', changes: ['size' => null]),
-        accessLogLine('2026-11-05 10:01:00', uri: '/wp-login.php', status: 404, changes: ['size' => null]),
+        caddyLogLine('2026-11-05 10:00:00', changes: ['size' => null]),
+        caddyLogLine('2026-11-05 10:01:00', uri: '/wp-login.php', status: 404, changes: ['size' => null]),
     ]);
 
     expect(groupRequests($this->server)->groups)->toHaveCount(2)->each->toHaveProperties(['requests' => 1, 'p50Bytes' => null, 'maxBytes' => null]);
 });
 
 it('rounds the times to a tenth of a millisecond', function (): void {
-    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 10:00:00', duration: 0.012_349)]);
+    writeLogFile($this->logDirectory, 'server.log', [caddyLogLine('2026-11-05 10:00:00', duration: 0.012_349)]);
 
     expect(groupRequests($this->server)->groups[0]->p50Ms)->toBe(12.3);
 });
@@ -169,13 +169,13 @@ it('lists the slowest, the busiest or the most failing groups first, the one req
     Route::get('failing', static fn (): string => 'failing');
 
     writeLogFile($this->logDirectory, 'server.log', [
-        accessLogLine('2026-11-05 09:00:00', uri: '/slow', duration: 3),
-        accessLogLine('2026-11-05 09:01:00', uri: '/busy', duration: 0.01),
-        accessLogLine('2026-11-05 09:02:00', uri: '/busy', duration: 0.01),
-        accessLogLine('2026-11-05 09:03:00', uri: '/busy', duration: 0.01),
-        accessLogLine('2026-11-05 09:04:00', uri: '/failing', status: 503, duration: 0.5),
-        accessLogLine('2026-11-05 09:05:00', uri: '/failing', status: 502, duration: 0.5),
-        accessLogLine('2026-11-05 09:06:00', uri: '/', duration: 0.5),
+        caddyLogLine('2026-11-05 09:00:00', uri: '/slow', duration: 3),
+        caddyLogLine('2026-11-05 09:01:00', uri: '/busy', duration: 0.01),
+        caddyLogLine('2026-11-05 09:02:00', uri: '/busy', duration: 0.01),
+        caddyLogLine('2026-11-05 09:03:00', uri: '/busy', duration: 0.01),
+        caddyLogLine('2026-11-05 09:04:00', uri: '/failing', status: 503, duration: 0.5),
+        caddyLogLine('2026-11-05 09:05:00', uri: '/failing', status: 502, duration: 0.5),
+        caddyLogLine('2026-11-05 09:06:00', uri: '/', duration: 0.5),
     ]);
 
     expect(array_map(static fn (RequestGroupDto $group): ?string => $group->route, groupRequests($this->server, sort: $sort)->groups))->toBe($routes);
@@ -186,7 +186,7 @@ it('lists the slowest, the busiest or the most failing groups first, the one req
 ]);
 
 it('lists at most limit groups and counts every one', function (): void {
-    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 09:00:00', uri: '/users/1', duration: 0.2), accessLogLine('2026-11-05 09:01:00', duration: 0.1)]);
+    writeLogFile($this->logDirectory, 'server.log', [caddyLogLine('2026-11-05 09:00:00', uri: '/users/1', duration: 0.2), caddyLogLine('2026-11-05 09:01:00', duration: 0.1)]);
 
     $groups = groupRequests($this->server, limit: 1);
 
@@ -203,9 +203,9 @@ it('matches the routes as the router does, the fallback ones last', function ():
     Route::get('api/status', static fn (): string => 'status');
 
     writeLogFile($this->logDirectory, 'server.log', [
-        accessLogLine('2026-11-05 09:00:00', uri: '/api/status', duration: 0.3),
-        accessLogLine('2026-11-05 09:01:00', uri: '/api/unknown', status: 404, duration: 0.2),
-        accessLogLine('2026-11-05 09:02:00', uri: '/unknown', status: 404, duration: 0.1),
+        caddyLogLine('2026-11-05 09:00:00', uri: '/api/status', duration: 0.3),
+        caddyLogLine('2026-11-05 09:01:00', uri: '/api/unknown', status: 404, duration: 0.2),
+        caddyLogLine('2026-11-05 09:02:00', uri: '/unknown', status: 404, duration: 0.1),
     ]);
 
     expect(array_map(static fn (RequestGroupDto $group): ?string => $group->route, groupRequests($this->server)->groups))->toBe(['api/status', 'api/{fallbackPlaceholder}', '{fallbackPlaceholder}']);
@@ -213,27 +213,27 @@ it('matches the routes as the router does, the fallback ones last', function ():
 
 it('matches a route without its optional parameter', function (): void {
     Route::get('reports/{period?}', static fn (): string => 'reports');
-    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 09:00:00', uri: '/reports')]);
+    writeLogFile($this->logDirectory, 'server.log', [caddyLogLine('2026-11-05 09:00:00', uri: '/reports')]);
 
     expect(groupRequests($this->server)->groups[0]->route)->toBe('reports/{period?}');
 });
 
 it('puts a URI no request can be built from with the requests no route takes', function (): void {
-    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 09:00:00', uri: '/..\\..\\windows\\win.ini', status: 400)]);
+    writeLogFile($this->logDirectory, 'server.log', [caddyLogLine('2026-11-05 09:00:00', uri: '/..\\..\\windows\\win.ini', status: 400)]);
 
     expect(groupRequests($this->server)->groups[0])->toHaveProperties(['route' => null, 'unrouted' => UnroutedGroupEnum::From400]);
 });
 
 it('leaves the routes it found unbound, as one of them can be the route serving the call', function (): void {
     $route = Route::get('teams/{team}', static fn (): string => 'team');
-    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 09:00:00', uri: '/teams/1')]);
+    writeLogFile($this->logDirectory, 'server.log', [caddyLogLine('2026-11-05 09:00:00', uri: '/teams/1')]);
 
     expect(groupRequests($this->server)->groups[0]->route)->toBe('teams/{team}')
         ->and($route->hasParameters())->toBeFalse();
 });
 
 it('tells the masks of the application, though no text of the log leaves it', function (): void {
-    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 09:00:00')]);
+    writeLogFile($this->logDirectory, 'server.log', [caddyLogLine('2026-11-05 09:00:00')]);
 
     expect(groupRequests($this->server, redaction: new LogRedactionService([MaskEnum::Secrets], ['~a~' => 'b']))->meta)
         ->toHaveProperties(['masks' => ['secrets'], 'customMasks' => 1]);

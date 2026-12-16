@@ -42,13 +42,13 @@ final readonly class LogSource
     public static function fromConfig(string $name, array $config): self
     {
         $key = 'mcp-ops.sources.'.$name;
-        $format = is_string($config['format'] ?? null) ? LogFormatEnum::tryFrom($config['format']) : null;
+        $format = is_string($config['format'] ?? null) ? LogFormatEnum::fromConfig($config['format']) : null;
         $path = $config['path'] ?? null;
         $rotation = is_string($config['rotation'] ?? null) ? LogRotationEnum::tryFrom($config['rotation']) : null;
         $backups = $config['backups'] ?? 0;
 
         if (! $format instanceof LogFormatEnum) {
-            throw new InvalidLogConfigException($key.'.format must be monolog, console or access.');
+            throw new InvalidLogConfigException($key.'.format must be monolog, console or caddy.');
         }
 
         if (! is_string($path) || $path === '') {
@@ -59,8 +59,8 @@ final readonly class LogSource
             throw new InvalidLogConfigException($key.'.rotation must be daily, caddy or left out.');
         }
 
-        if ($rotation === LogRotationEnum::Caddy && $format !== LogFormatEnum::Access) {
-            throw new InvalidLogConfigException($key.'.rotation can be caddy only in the access format.');
+        if ($rotation === LogRotationEnum::Caddy && $format !== LogFormatEnum::Caddy) {
+            throw new InvalidLogConfigException($key.'.rotation can be caddy only in the caddy format.');
         }
 
         if (! is_int($backups) || $backups < 0) {

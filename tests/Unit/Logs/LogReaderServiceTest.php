@@ -28,7 +28,7 @@ beforeEach(function (): void {
     $this->logDirectory = logDirectory();
     $this->laravel = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', LogRotationEnum::Daily);
     $this->horizon = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', backups: 5);
-    $this->server = new LogSource('server', LogFormatEnum::Access, $this->logDirectory.'/server.log', backups: 1);
+    $this->server = new LogSource('server', LogFormatEnum::Caddy, $this->logDirectory.'/server.log', backups: 1);
 });
 
 afterEach(function (): void {
@@ -207,8 +207,8 @@ it('reads back from the end of the period, so the records after it cost no scan_
 });
 
 it('counts the lines that tell no day towards scan_bytes with the record above them', function (): void {
-    $old = accessLogLine('2026-11-05 10:00:00');
-    $new = accessLogLine('2026-11-05 11:00:00');
+    $old = caddyLogLine('2026-11-05 10:00:00');
+    $new = caddyLogLine('2026-11-05 11:00:00');
     writeLogFile($this->logDirectory, 'server.log', [$old, '{"level":"info","logger":"http.log.server","msg":"server running","name":"'.str_repeat('x', 500).'"}'."\n", $new]);
 
     [$records, $read] = readLogRecords($this->server, limits: logLimits(scanBytes: strlen($old.$new) + 1));
@@ -250,15 +250,15 @@ it('reads the files of a source with backups newest first, keeping the days of t
 it('finds the end of the period in every file', function (): void {
     $other = '{"level":"info","ts":1793872800.5,"logger":"http.log.server","msg":"server running","name":"srv0"}'."\n";
     writeLogFile($this->logDirectory, 'server.log.1', [
-        accessLogLine('2026-11-04 23:00:00'),
-        accessLogLine('2026-11-05 10:00:00', uri: '/users/42'),
+        caddyLogLine('2026-11-04 23:00:00'),
+        caddyLogLine('2026-11-05 10:00:00', uri: '/users/42'),
         $other,
-        accessLogLine('2026-11-05 11:00:00', status: 500),
+        caddyLogLine('2026-11-05 11:00:00', status: 500),
         $other,
-        accessLogLine('2026-11-06 00:00:01'),
-        accessLogLine('2026-11-06 08:00:00'),
+        caddyLogLine('2026-11-06 00:00:01'),
+        caddyLogLine('2026-11-06 08:00:00'),
     ]);
-    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-06 09:00:00'), $other, accessLogLine('2026-11-06 10:00:00')]);
+    writeLogFile($this->logDirectory, 'server.log', [caddyLogLine('2026-11-06 09:00:00'), $other, caddyLogLine('2026-11-06 10:00:00')]);
 
     expect(readLogRecords($this->server)[0])->toEqual([
         new HandledRequestDto('2026-11-05', '11:00:00', 'GET', '/', 500, 0.012_34, 5_120),
@@ -368,11 +368,11 @@ it('reads the newest record before its line is ended', function (): void {
 
 it('reads the handled requests of an access log newest first, without their addresses, headers or query strings', function (): void {
     $other = '{"level":"info","ts":1793872800.5,"logger":"http.log.server","msg":"server running","name":"srv0"}'."\n";
-    writeLogFile($this->logDirectory, 'server.log.1', ["   INFO  Server running on [http://0.0.0.0:8010].\n", accessLogLine('2026-11-04 23:59:59', uri: '/users/42')]);
+    writeLogFile($this->logDirectory, 'server.log.1', ["   INFO  Server running on [http://0.0.0.0:8010].\n", caddyLogLine('2026-11-04 23:59:59', uri: '/users/42')]);
     writeLogFile($this->logDirectory, 'server.log', [
-        accessLogLine('2026-11-05 10:00:00', 'post', '/users?page=2&token=SECRET123', 201, 0.25),
+        caddyLogLine('2026-11-05 10:00:00', 'post', '/users?page=2&token=SECRET123', 201, 0.25),
         $other,
-        accessLogLine('2026-11-05 11:00:00', uri: '/?', status: 500, duration: 2),
+        caddyLogLine('2026-11-05 11:00:00', uri: '/?', status: 500, duration: 2),
     ]);
 
     expect(readLogRecords($this->server, from: '2026-11-04', until: '2026-11-05')[0])->toEqual([
@@ -390,34 +390,34 @@ it('skips the lines of the server that are no handled request', function (string
     'text' => "   INFO  Server running on [http://0.0.0.0:8010].\n",
     'a JSON string' => '"handled request"'."\n",
     'a JSON list' => '["handled request"]'."\n",
-    'another message' => accessLogLine('2026-11-05 10:00:00', changes: ['msg' => 'request handled']),
-    'another logger' => accessLogLine('2026-11-05 10:00:00', changes: ['logger' => 'http.handlers.reverse_proxy']),
-    'a logger named alike' => accessLogLine('2026-11-05 10:00:00', changes: ['logger' => 'http.log.accessible']),
-    'a logger in front of it' => accessLogLine('2026-11-05 10:00:00', changes: ['logger' => 'my.http.log.access']),
-    'no logger' => accessLogLine('2026-11-05 10:00:00', changes: ['logger' => null]),
-    'a time in another format' => accessLogLine('2026-11-05 10:00:00', changes: ['ts' => '2026-11-05T10:00:00Z']),
-    'no time' => accessLogLine('2026-11-05 10:00:00', changes: ['ts' => null]),
-    'no method' => accessLogLine('2026-11-05 10:00:00', changes: ['request.method' => null]),
-    'no URI' => accessLogLine('2026-11-05 10:00:00', changes: ['request.uri' => null]),
-    'a status as text' => accessLogLine('2026-11-05 10:00:00', changes: ['status' => '200']),
-    'a duration as text' => accessLogLine('2026-11-05 10:00:00', changes: ['duration' => '12.34ms']),
-    'no duration' => accessLogLine('2026-11-05 10:00:00', changes: ['duration' => null]),
+    'another message' => caddyLogLine('2026-11-05 10:00:00', changes: ['msg' => 'request handled']),
+    'another logger' => caddyLogLine('2026-11-05 10:00:00', changes: ['logger' => 'http.handlers.reverse_proxy']),
+    'a logger named alike' => caddyLogLine('2026-11-05 10:00:00', changes: ['logger' => 'http.log.accessible']),
+    'a logger in front of it' => caddyLogLine('2026-11-05 10:00:00', changes: ['logger' => 'my.http.log.access']),
+    'no logger' => caddyLogLine('2026-11-05 10:00:00', changes: ['logger' => null]),
+    'a time in another format' => caddyLogLine('2026-11-05 10:00:00', changes: ['ts' => '2026-11-05T10:00:00Z']),
+    'no time' => caddyLogLine('2026-11-05 10:00:00', changes: ['ts' => null]),
+    'no method' => caddyLogLine('2026-11-05 10:00:00', changes: ['request.method' => null]),
+    'no URI' => caddyLogLine('2026-11-05 10:00:00', changes: ['request.uri' => null]),
+    'a status as text' => caddyLogLine('2026-11-05 10:00:00', changes: ['status' => '200']),
+    'a duration as text' => caddyLogLine('2026-11-05 10:00:00', changes: ['duration' => '12.34ms']),
+    'no duration' => caddyLogLine('2026-11-05 10:00:00', changes: ['duration' => null]),
 ]);
 
 it('reads the logger of the access log, a time in whole seconds and a duration and size of none', function (): void {
-    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 10:00:00', duration: 0, changes: ['logger' => 'http.log.access', 'ts' => 1_793_872_800, 'size' => 0])]);
+    writeLogFile($this->logDirectory, 'server.log', [caddyLogLine('2026-11-05 10:00:00', duration: 0, changes: ['logger' => 'http.log.access', 'ts' => 1_793_872_800, 'size' => 0])]);
 
     expect(readLogRecords($this->server)[0])->toEqual([new HandledRequestDto('2026-11-05', '10:00:00', 'GET', '/', 200, 0.0, 0)]);
 });
 
 it('reads a duration written as a number in text', function (): void {
-    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 10:00:00', changes: ['duration' => '0.25'])]);
+    writeLogFile($this->logDirectory, 'server.log', [caddyLogLine('2026-11-05 10:00:00', changes: ['duration' => '0.25'])]);
 
     expect(readLogRecords($this->server)[0])->toEqual([new HandledRequestDto('2026-11-05', '10:00:00', 'GET', '/', 200, 0.25, 5_120)]);
 });
 
 it('reads a request the log gives no whole number of bytes for without a size', function (?string $size): void {
-    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 10:00:00', changes: ['size' => $size])]);
+    writeLogFile($this->logDirectory, 'server.log', [caddyLogLine('2026-11-05 10:00:00', changes: ['size' => $size])]);
 
     expect(readLogRecords($this->server)[0])->toEqual([new HandledRequestDto('2026-11-05', '10:00:00', 'GET', '/', 200, 0.012_34, null)]);
 })->with([
@@ -532,8 +532,8 @@ it('tells the oldest day from the first time in the oldest file of the source', 
     ],
     'an access log, at its first handled request' => [
         'server',
-        'server.log.1', "   INFO  Server running on [http://0.0.0.0:8010].\n".accessLogLine('2026-11-03 08:00:00').accessLogLine('2026-11-04 08:00:00'),
-        'server.log', accessLogLine('2026-11-05 08:00:00'),
+        'server.log.1', "   INFO  Server running on [http://0.0.0.0:8010].\n".caddyLogLine('2026-11-03 08:00:00').caddyLogLine('2026-11-04 08:00:00'),
+        'server.log', caddyLogLine('2026-11-05 08:00:00'),
         '2026-11-03',
     ],
 ]);
@@ -679,11 +679,11 @@ it('stops at a damaged gzip file, which never reads to its end', function (): vo
 });
 
 it('reads the rolls of Caddy newest first, opening none that cannot hold a day of the period', function (): void {
-    $caddy = new LogSource('caddy', LogFormatEnum::Access, $this->logDirectory.'/caddy.log', LogRotationEnum::Caddy);
-    writeGzippedLogFile($this->logDirectory, 'caddy-2026-11-04T08-00-00.000-size.log.gz', [accessLogLine('2026-11-03 23:00:00'), accessLogLine('2026-11-04 07:00:00')]);
-    writeLogFile($this->logDirectory, 'caddy-2026-11-06T08-00-00.000-size.log', [accessLogLine('2026-11-04 09:00:00'), accessLogLine('2026-11-06 07:00:00')]);
+    $caddy = new LogSource('caddy', LogFormatEnum::Caddy, $this->logDirectory.'/caddy.log', LogRotationEnum::Caddy);
+    writeGzippedLogFile($this->logDirectory, 'caddy-2026-11-04T08-00-00.000-size.log.gz', [caddyLogLine('2026-11-03 23:00:00'), caddyLogLine('2026-11-04 07:00:00')]);
+    writeLogFile($this->logDirectory, 'caddy-2026-11-06T08-00-00.000-size.log', [caddyLogLine('2026-11-04 09:00:00'), caddyLogLine('2026-11-06 07:00:00')]);
     File::put($this->logDirectory.'/caddy-2026-11-08T08-00-00.000-size.log.gz', damagedGzip());
-    writeLogFile($this->logDirectory, 'caddy.log', [accessLogLine('2026-11-08 09:00:00')]);
+    writeLogFile($this->logDirectory, 'caddy.log', [caddyLogLine('2026-11-08 09:00:00')]);
 
     [$records, $read] = readLogRecords($caddy, from: '2026-11-04');
 
