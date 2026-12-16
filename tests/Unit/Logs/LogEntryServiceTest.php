@@ -7,6 +7,7 @@ use Fkrzski\LaravelMcpOps\Dto\Logs\LogMetaDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\LogPageDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\LogQueryDto;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogEntryService;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogReaderService;
@@ -22,8 +23,8 @@ mutates(LogEntryService::class);
 
 beforeEach(function (): void {
     $this->logDirectory = logDirectory();
-    $this->laravel = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', daily: true, backups: 0);
-    $this->horizon = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', daily: false, backups: 5);
+    $this->laravel = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', LogRotationEnum::Daily);
+    $this->horizon = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', backups: 5);
 });
 
 afterEach(function (): void {

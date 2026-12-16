@@ -9,6 +9,7 @@ use Fkrzski\LaravelMcpOps\Dto\Logs\LogEntryDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\LogPeriodMetaDto;
 use Fkrzski\LaravelMcpOps\Enums\Logs\ExceptionSortEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
 use Fkrzski\LaravelMcpOps\Services\Logs\ExceptionGroupService;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogReaderService;
@@ -27,7 +28,7 @@ mutates(ExceptionGroupService::class);
 
 beforeEach(function (): void {
     $this->logDirectory = logDirectory();
-    $this->laravel = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', daily: true, backups: 0);
+    $this->laravel = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', LogRotationEnum::Daily);
 });
 
 afterEach(function (): void {

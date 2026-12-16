@@ -24,7 +24,7 @@ mutates(RequestGroupService::class, UnroutedGroupEnum::class);
 
 beforeEach(function (): void {
     $this->logDirectory = logDirectory();
-    $this->server = new LogSource('server', LogFormatEnum::Access, $this->logDirectory.'/server.log', daily: false, backups: 1);
+    $this->server = new LogSource('server', LogFormatEnum::Access, $this->logDirectory.'/server.log', backups: 1);
 
     Route::get('/', static fn (): string => 'home')->name('home');
     Route::get('users/{user}', static fn (): string => 'user')->name('users.show');

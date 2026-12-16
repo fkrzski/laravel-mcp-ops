@@ -8,6 +8,7 @@ use Fkrzski\LaravelMcpOps\Dto\Logs\HandledRequestDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\LogReadDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\MonologRecordDto;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\ReadStepEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogCursorException;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\UnreadableLogException;
@@ -25,9 +26,9 @@ mutates(LogReaderService::class);
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-05 12:00:00'));
     $this->logDirectory = logDirectory();
-    $this->laravel = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', daily: true, backups: 0);
-    $this->horizon = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', daily: false, backups: 5);
-    $this->server = new LogSource('server', LogFormatEnum::Access, $this->logDirectory.'/server.log', daily: false, backups: 1);
+    $this->laravel = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', LogRotationEnum::Daily);
+    $this->horizon = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', backups: 5);
+    $this->server = new LogSource('server', LogFormatEnum::Access, $this->logDirectory.'/server.log', backups: 1);
 });
 
 afterEach(function (): void {
@@ -266,7 +267,7 @@ it('finds the end of the period in every file', function (): void {
 });
 
 it('keeps the stack trace of the last record of the period whole', function (): void {
-    $worker = new LogSource('worker', LogFormatEnum::Monolog, $this->logDirectory.'/worker.log', daily: false, backups: 0);
+    $worker = new LogSource('worker', LogFormatEnum::Monolog, $this->logDirectory.'/worker.log');
     $frames = array_fill(0, 40, '/app/app/Jobs/SendMailJob.php(20): App\\Mail\\Mailer->send()');
     $old = monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out', $frames);
     writeLogFile($this->logDirectory, 'worker.log', [$old, monologLogRecord('2026-11-06 09:00:00', 'ERROR', 'Mail timed out', $frames)]);
@@ -343,8 +344,8 @@ it('reads a file served by a stream wrapper, which hands over 8 KB a read, as it
         array_keys($times),
         $times,
     ));
-    $plain = new LogSource('worker', LogFormatEnum::Monolog, $this->logDirectory.'/worker.log', daily: false, backups: 0);
-    $wrapped = new LogSource('worker', LogFormatEnum::Monolog, PassThroughStream::path($this->logDirectory.'/worker.log'), daily: false, backups: 0);
+    $plain = new LogSource('worker', LogFormatEnum::Monolog, $this->logDirectory.'/worker.log');
+    $wrapped = new LogSource('worker', LogFormatEnum::Monolog, PassThroughStream::path($this->logDirectory.'/worker.log'));
     $limits = logLimits(scanBytes: 500_000);
 
     $reads = readLogRecordsToTheEnd($wrapped, $limits);
@@ -449,7 +450,7 @@ it('reads on after a rotation that renamed the file of the cursor, without repea
 });
 
 it('refuses a cursor whose file a rotation has since removed', function (): void {
-    $source = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', daily: false, backups: 1);
+    $source = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', backups: 1);
     writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n", "  2026-11-05 10:00:01 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
     $read = readLogRecords($source, stopAfter: 1)[1];
 
@@ -661,4 +662,17 @@ it('stops at a damaged gzip file, which never reads to its end', function (): vo
 
     expect(fn (): array => readLogRecords($this->horizon, from: '2026-11-04'))
         ->toThrow(UnreadableLogException::class, 'horizon.log.1.gz of horizon is a damaged gzip file, which cannot be inflated.');
+});
+
+it('reads the rolls of Caddy newest first, opening none that cannot hold a day of the period', function (): void {
+    $caddy = new LogSource('caddy', LogFormatEnum::Access, $this->logDirectory.'/caddy.log', LogRotationEnum::Caddy);
+    writeGzippedLogFile($this->logDirectory, 'caddy-2026-11-04T08-00-00.000-size.log.gz', [accessLogLine('2026-11-03 23:00:00'), accessLogLine('2026-11-04 07:00:00')]);
+    writeLogFile($this->logDirectory, 'caddy-2026-11-06T08-00-00.000-size.log', [accessLogLine('2026-11-04 09:00:00'), accessLogLine('2026-11-06 07:00:00')]);
+    File::put($this->logDirectory.'/caddy-2026-11-08T08-00-00.000-size.log.gz', damagedGzip());
+    writeLogFile($this->logDirectory, 'caddy.log', [accessLogLine('2026-11-08 09:00:00')]);
+
+    [$records, $read] = readLogRecords($caddy, from: '2026-11-04');
+
+    expect(logRecordTimes($records))->toBe(['2026-11-04 09:00:00', '2026-11-04 07:00:00'])
+        ->and($read->oldestDay)->toBe('2026-11-03');
 });

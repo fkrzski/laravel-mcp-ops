@@ -6,6 +6,7 @@ namespace Fkrzski\LaravelMcpOps\ValueObjects\Logs;
 
 use Carbon\CarbonImmutable;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogConfigException;
 
 /**
@@ -18,17 +19,19 @@ final readonly class LogSource
     /** Such as laravel-2026-12-10.log. */
     private const string DAILY_FILE = '~^(?<name>%1$s-(?<time>\d{4}-\d{2}-\d{2})%2$s)(?:\.gz)?$~';
 
+    /** Such as access-2026-12-10T21-13-45.123-size_1.log, or without the reason before Caddy 2.11.1. */
+    private const string CADDY_ROLL = '~^(?<name>%1$s-(?<time>\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(?:\.\d{3})?)(?:-[a-z]+(?:_\d+)?)?%2$s)(?:\.gz)?$~';
+
     /**
      * @param  TFormat  $format
-     * @param  bool  $daily  Files named {name}-Y-m-d next to path, as Laravel's daily channel writes them.
-     * @param  int  $backups  Without daily rotation, the rotated copies path.1 to path.N read after path.
+     * @param  int  $backups  Without a rotation, the rotated copies path.1 to path.N read after path.
      */
     public function __construct(
         public string $name,
         public LogFormatEnum $format,
         public string $path,
-        public bool $daily,
-        public int $backups,
+        public ?LogRotationEnum $rotation = null,
+        public int $backups = 0,
     ) {}
 
     /**
@@ -41,7 +44,7 @@ final readonly class LogSource
         $key = 'mcp-ops.sources.'.$name;
         $format = is_string($config['format'] ?? null) ? LogFormatEnum::tryFrom($config['format']) : null;
         $path = $config['path'] ?? null;
-        $rotation = $config['rotation'] ?? null;
+        $rotation = is_string($config['rotation'] ?? null) ? LogRotationEnum::tryFrom($config['rotation']) : null;
         $backups = $config['backups'] ?? 0;
 
         if (! $format instanceof LogFormatEnum) {
@@ -52,15 +55,19 @@ final readonly class LogSource
             throw new InvalidLogConfigException($key.'.path must be the full path of a log file.');
         }
 
-        if ($rotation !== null && $rotation !== 'daily') {
-            throw new InvalidLogConfigException($key.'.rotation must be daily or left out.');
+        if (! $rotation instanceof LogRotationEnum && ($config['rotation'] ?? null) !== null) {
+            throw new InvalidLogConfigException($key.'.rotation must be daily, caddy or left out.');
+        }
+
+        if ($rotation === LogRotationEnum::Caddy && $format !== LogFormatEnum::Access) {
+            throw new InvalidLogConfigException($key.'.rotation can be caddy only in the access format.');
         }
 
         if (! is_int($backups) || $backups < 0) {
             throw new InvalidLogConfigException($key.'.backups must be a whole number from 0 up.');
         }
 
-        return new self($name, $format, $path, $rotation === 'daily', $backups);
+        return new self($name, $format, $path, $rotation, $backups);
     }
 
     /**
@@ -84,7 +91,12 @@ final readonly class LogSource
      */
     public function periodFiles(CarbonImmutable $from, CarbonImmutable $until): array
     {
-        return $this->daily ? $this->dailyFiles($from->toDateString(), $until->toDateString()) : $this->rotatedFiles();
+        return match ($this->rotation) {
+            LogRotationEnum::Daily => $this->dailyFiles($from->toDateString(), $until->toDateString()),
+            // A roll is named in UTC or the time of the server, at most a day off the days of the app.
+            LogRotationEnum::Caddy => [...$this->currentFile(), ...$this->rolls($from->subDay()->toDateString(), $until->addDay()->toDateString())],
+            null => $this->rotatedFiles(),
+        };
     }
 
     /**
@@ -102,7 +114,11 @@ final readonly class LogSource
      */
     public function existingFiles(): array
     {
-        return $this->daily ? array_column($this->datedFiles(self::DAILY_FILE), 'file') : $this->rotatedFiles();
+        return match ($this->rotation) {
+            LogRotationEnum::Daily => array_column($this->datedFiles(self::DAILY_FILE), 'file'),
+            LogRotationEnum::Caddy => [...$this->currentFile(), ...array_column($this->datedFiles(self::CADDY_ROLL), 'file')],
+            null => $this->rotatedFiles(),
+        };
     }
 
     public function filePath(string $name): string
@@ -151,6 +167,26 @@ final readonly class LogSource
     }
 
     /**
+     * @return list<string>
+     */
+    private function rolls(string $firstDay, string $lastDay): array
+    {
+        $rolls = $this->datedFiles(self::CADDY_ROLL);
+        $files = [];
+
+        foreach ($rolls as $index => $roll) {
+            // A roll holds what was logged since the roll before it.
+            $startDay = $rolls[$index + 1]['day'] ?? $firstDay;
+
+            if ($roll['day'] >= $firstDay && $startDay <= $lastDay) {
+                $files[] = $roll['file'];
+            }
+        }
+
+        return $files;
+    }
+
+    /**
      * @return list<array{file: string, day: string}>
      */
     private function datedFiles(string $pattern): array
@@ -166,7 +202,8 @@ final readonly class LogSource
             }
         }
 
-        krsort($files);
+        // Puts _10 after _2.
+        krsort($files, SORT_NATURAL);
 
         return array_values($files);
     }

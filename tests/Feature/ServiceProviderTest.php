@@ -28,7 +28,7 @@ use Monolog\Level;
 mutates(McpOpsServiceProvider::class);
 
 it('reads the single Laravel log by default', function (): void {
-    expect(app(LogSources::class)->all())->toEqual([new LogSource('laravel', LogFormatEnum::Monolog, storage_path('logs/laravel.log'), daily: false, backups: 0)]);
+    expect(app(LogSources::class)->all())->toEqual([new LogSource('laravel', LogFormatEnum::Monolog, storage_path('logs/laravel.log'))]);
 });
 
 it('builds the limits from the config', function (): void {
@@ -65,7 +65,7 @@ it('makes the locations of the exceptions tool relative to the application', fun
     $directory = logDirectory();
     writeLogFile($directory, 'laravel.log', [exceptionLogRecord('2026-11-05 10:00:00', 'RuntimeException', 'Mail timed out', base_path('app/Services/MailService.php').':12')]);
 
-    $result = app(ExceptionGroupService::class)->groups(new ExceptionQueryDto(new LogSource('laravel', LogFormatEnum::Monolog, $directory.'/laravel.log', daily: false, backups: 0), LogPeriod::fromInput('2026-11-05', '2026-11-05'), Level::Error, ExceptionSortEnum::Count, limit: 10));
+    $result = app(ExceptionGroupService::class)->groups(new ExceptionQueryDto(new LogSource('laravel', LogFormatEnum::Monolog, $directory.'/laravel.log'), LogPeriod::fromInput('2026-11-05', '2026-11-05'), Level::Error, ExceptionSortEnum::Count, limit: 10));
     File::deleteDirectory($directory);
 
     expect($result->groups[0]->location)->toBe('app/Services/MailService.php:12');

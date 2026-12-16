@@ -53,8 +53,9 @@ return [
     |   lines hold the addresses and headers of the clients).
     | - path: the full path of the log file, in any directory.
     | - rotation: "daily" reads the {name}-Y-m-d files next to path, as
-    |   Laravel's daily channel writes them.
-    | - backups: without daily rotation, how many rotated copies path.1 to
+    |   Laravel's daily channel writes them; "caddy", in the access format,
+    |   the files Caddy's own output file rolls next to path.
+    | - backups: without a rotation, how many rotated copies path.1 to
     |   path.N are read after path. 0 reads path alone.
     |
     | Every file but path may be gzipped, such as path.1.gz, which takes
