@@ -16,7 +16,7 @@ to the first of them.
 | [`health`](#health) | `Mcp\Tools\Health\HealthTool` | always |
 | [`log-entries`](#log-entries) | `Mcp\Tools\Logs\LogEntriesTool` | a source is in the `monolog` or `console` format |
 | [`queues`](#queues) | `Mcp\Tools\Queues\QueuesTool` | Horizon is installed |
-| [`requests`](#requests) | `Mcp\Tools\Requests\RequestsTool` | a source is in the `access` format |
+| [`requests`](#requests) | `Mcp\Tools\Requests\RequestsTool` | a source is in the `caddy` or `combined` format |
 | [`schedule`](#schedule) | `Mcp\Tools\Schedule\ScheduleTool` | `schedule.source` is set |
 
 Every class sits under `Fkrzski\LaravelMcpOps`. On top of the last column, a tool needs to be switched on
@@ -67,11 +67,11 @@ Reads Horizon — see [Queues](/laravel-mcp-ops/queues).
 
 ### requests
 
-Groups an `access` source by route — see [Requests](/laravel-mcp-ops/requests).
+Groups a `caddy` or `combined` source by route — see [Requests](/laravel-mcp-ops/requests).
 
 | Argument | Type | Default |
 | --- | --- | --- |
-| `source` | an `access` source | the first one |
+| `source` | a `caddy` or `combined` source | the first one |
 | `from` | `Y-m-d` | `until` |
 | `until` | `Y-m-d` | today |
 | `sort` | `p95`, `count` or `errors` | `p95` |
@@ -165,8 +165,10 @@ naming the key to fix:
 | --- | --- |
 | `mcp-ops.sources needs at least one log source.` | `sources` is empty. |
 | `mcp-ops.sources.{name} must be an array with a format and a path.` | A source is not an array. |
-| `mcp-ops.sources.{name}.format must be monolog, console or access.` | A missing or unknown `format`. |
+| `mcp-ops.sources.{name}.format must be monolog, console, caddy or combined.` | A missing or unknown `format`. |
 | `mcp-ops.sources.{name}.path must be the full path of a log file.` | A missing or empty `path`. |
 | `mcp-ops.sources.{name}.rotation must be daily, caddy or left out.` | An unknown `rotation`. |
-| `mcp-ops.sources.{name}.rotation can be caddy only in the access format.` | `caddy` for a `monolog` or `console` source. |
+| `mcp-ops.sources.{name}.rotation can be caddy only in the caddy format.` | `caddy` for a source in another format. |
 | `mcp-ops.sources.{name}.backups must be a whole number from 0 up.` | A negative or non-integer `backups`. |
+| `mcp-ops.sources.{name}.duration_unit must be s, ms, us or left out.` | An unknown `duration_unit`. |
+| `mcp-ops.sources.{name}.duration_unit can be set only in the combined format.` | `duration_unit` for a source in another format. |
