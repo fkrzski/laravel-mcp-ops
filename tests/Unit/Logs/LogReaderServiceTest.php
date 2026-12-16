@@ -52,7 +52,7 @@ function readLogRecords(
     $records = [];
 
     $limits ??= logLimits();
-    $read = new LogReaderService($limits, monologRecordService($limits))->read($source, $period ?? LogPeriod::fromInput($from, $until ?? $from), $cursor, function (MonologRecordDto|ConsoleLineDto|HandledRequestDto $record) use (&$records, $stopBefore, $stopAfter): ReadStepEnum {
+    $read = new LogReaderService($limits)->read($source, $period ?? LogPeriod::fromInput($from, $until ?? $from), $cursor, function (MonologRecordDto|ConsoleLineDto|HandledRequestDto $record) use (&$records, $stopBefore, $stopAfter): ReadStepEnum {
         if (count($records) + 1 === $stopBefore) {
             return ReadStepEnum::StopBefore;
         }
@@ -484,7 +484,7 @@ it('stops at a file that got shorter while it was read, as copytruncate leaves i
         return ReadStepEnum::Continue;
     };
 
-    expect(fn (): LogReadDto => new LogReaderService(logLimits(), monologRecordService())->read($this->laravel, LogPeriod::fromInput('2026-11-05', '2026-11-05'), null, $copytruncate))
+    expect(fn (): LogReadDto => new LogReaderService(logLimits())->read($this->laravel, LogPeriod::fromInput('2026-11-05', '2026-11-05'), null, $copytruncate))
         ->toThrow(UnreadableLogException::class, 'laravel-2026-11-05.log got shorter while it was read, through copytruncate or a truncation. Read it again.');
 });
 

@@ -21,25 +21,6 @@ function writtenMonologRecord(string $written, string $time = '2026-11-05 10:00:
     return new MonologRecordDto($day, $clock, $level, explode("\n", rtrim($written, "\n")));
 }
 
-describe('header', function (): void {
-    it('tells the day, time and level of the record a line starts', function (string $line, string $day, string $time, Level $level): void {
-        expect(monologRecordService()->header($line))->toBe(['day' => $day, 'time' => $time, 'level' => $level]);
-    })->with([
-        'a time after a space' => ['[2026-11-05 10:00:00] production.ERROR: Mail timed out', '2026-11-05', '10:00:00', Level::Error],
-        'an ISO time with microseconds and an offset' => ['[2026-11-05T00:30:00.000000+01:00] local.WARNING: Slow query', '2026-11-05', '00:30:00', Level::Warning],
-    ]);
-
-    it('starts no record with any other line', function (string $line): void {
-        expect(monologRecordService()->header($line))->toBeNull();
-    })->with([
-        'a stack frame' => ['#0 /app/app/Jobs/FooJob.php(12): App\\Jobs\\FooJob->handle()'],
-        'the stack trace marker' => ['[stacktrace]'],
-        'a cause' => ['[previous exception] [object] (PDOException(code: 0): Column not found at /app/Foo.php:3)'],
-        'a level monolog does not have' => ['[2026-11-05 10:00:00] production.TRACE: Mail timed out'],
-        'a console line' => ['  2026-11-05 10:00:00 Running [app:prune] .... 12ms DONE'],
-    ]);
-});
-
 describe('loggedMessage', function (): void {
     it('leaves out the header and the context and extra data Laravel appends', function (): void {
         $record = writtenMonologRecord('[2026-11-05T00:30:00.000000+01:00] production.ERROR: Payment 123 failed {"order":123} {"request":"abc"} ');
