@@ -49,7 +49,7 @@ function groupRequests(
 ): RequestGroupsDto {
     $limits ??= logLimits();
 
-    return new RequestGroupService(new LogReaderService($limits, monologRecordService($limits)), $redaction ?? new LogRedactionService(MaskEnum::cases(), []), $limits, app(Router::class))->groups(new RequestQueryDto(
+    return new RequestGroupService(new LogReaderService($limits), $redaction ?? new LogRedactionService(MaskEnum::cases(), []), $limits, app(Router::class))->groups(new RequestQueryDto(
         source: $source,
         period: LogPeriod::fromInput($from, $until ?? $from),
         sort: $sort,

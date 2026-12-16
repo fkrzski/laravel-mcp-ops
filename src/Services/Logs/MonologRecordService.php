@@ -8,16 +8,14 @@ use Fkrzski\LaravelMcpOps\Dto\Logs\LogEntryDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\MonologExceptionDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\MonologRecordDto;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
+use Fkrzski\LaravelMcpOps\Support\Logs\MonologFormat;
 use Illuminate\Support\Str;
-use Monolog\Level;
 
 /**
- * The anatomy of a monolog record, for every tool that reads one: where a record starts, the exception it was logged with, and its text masked and cut short.
+ * The anatomy of a monolog record, for every tool that reads one: the exception it was logged with, and its text masked and cut short.
  */
 final readonly class MonologRecordService
 {
-    private const string HEADER = '~^\[(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})[^\]]*\] [\w.-]+\.(DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|EMERGENCY): ~';
-
     /** The exception Laravel puts in the context of a record, with its stack trace and causes. */
     private const string EXCEPTION = '~"exception":"(\[object\] \(.*)~s';
 
@@ -37,23 +35,11 @@ final readonly class MonologRecordService
     ) {}
 
     /**
-     * The day, time and level of the record the line starts, or null for any other line, such as a frame of a stack trace.
-     *
-     * @return array{day: string, time: string, level: Level}|null
-     */
-    public function header(string $line): ?array
-    {
-        return str_starts_with($line, '[') && preg_match(self::HEADER, $line, $header) === 1
-            ? ['day' => $header[1], 'time' => $header[2], 'level' => Level::fromName($header[3])]
-            : null;
-    }
-
-    /**
      * The message the record was logged with, without its header and the context and extra data Laravel appends as JSON objects.
      */
     public function loggedMessage(MonologRecordDto $record): string
     {
-        return Str::of(implode("\n", $record->lines))->replaceMatches(self::HEADER, '')->before(' {"')->value();
+        return Str::of(implode("\n", $record->lines))->replaceMatches(MonologFormat::HEADER, '')->before(' {"')->value();
     }
 
     /**

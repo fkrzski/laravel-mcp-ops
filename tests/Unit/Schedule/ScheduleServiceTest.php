@@ -46,7 +46,7 @@ function readSchedule(
 
     return new ScheduleService(
         app(ScheduleLoaderService::class),
-        new LogReaderService($limits, monologRecordService($limits)),
+        new LogReaderService($limits),
         new LogRedactionService(MaskEnum::cases(), ['~(order )\d+~' => '$1[order]']),
         new LogSources([
             new LogSource('laravel', LogFormatEnum::Monolog, $directory.'/laravel.log', daily: false, backups: 0),

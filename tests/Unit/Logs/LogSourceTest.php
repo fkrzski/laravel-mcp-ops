@@ -5,6 +5,9 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogConfigException;
+use Fkrzski\LaravelMcpOps\Support\Logs\AccessFormat;
+use Fkrzski\LaravelMcpOps\Support\Logs\ConsoleFormat;
+use Fkrzski\LaravelMcpOps\Support\Logs\MonologFormat;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use Illuminate\Support\Facades\File;
 
@@ -126,4 +129,12 @@ it('tells which formats carry a level', function (LogFormatEnum $format, bool $h
     'monolog' => [LogFormatEnum::Monolog, true],
     'console' => [LogFormatEnum::Console, false],
     'access' => [LogFormatEnum::Access, false],
+]);
+
+it('reads each format through its implementation', function (LogFormatEnum $format, string $implementation): void {
+    expect($format->implementation()::class)->toBe($implementation);
+})->with([
+    'monolog' => [LogFormatEnum::Monolog, MonologFormat::class],
+    'console' => [LogFormatEnum::Console, ConsoleFormat::class],
+    'access' => [LogFormatEnum::Access, AccessFormat::class],
 ]);

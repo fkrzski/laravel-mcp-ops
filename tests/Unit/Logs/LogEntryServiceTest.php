@@ -47,7 +47,7 @@ function readLogPage(
     $limits ??= logLimits();
     $redaction ??= new LogRedactionService(MaskEnum::cases(), []);
 
-    return new LogEntryService(new LogReaderService($limits, monologRecordService($limits)), $redaction, monologRecordService($limits, $redaction), $limits)->page(new LogQueryDto(
+    return new LogEntryService(new LogReaderService($limits), $redaction, monologRecordService($limits, $redaction), $limits)->page(new LogQueryDto(
         source: $source,
         period: LogPeriod::fromInput($from, $until ?? $from),
         minimumLevel: $minimumLevel,

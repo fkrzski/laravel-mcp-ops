@@ -6,6 +6,7 @@ namespace Fkrzski\LaravelMcpOps\Services\Logs;
 
 use Carbon\CarbonImmutable;
 use Closure;
+use Fkrzski\LaravelMcpOps\Contracts\Logs\LogFormat;
 use Fkrzski\LaravelMcpOps\Dto\Logs\ConsoleLineDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\HandledRequestDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\LogReadDto;
@@ -28,15 +29,7 @@ final readonly class LogReaderService
 {
     public const int READ_BYTES = 1024 * 1024;
 
-    private const string CONSOLE_TIME = '~^\s*(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})\s~';
-
-    /** The access logger of Caddy, or one of the loggers a log directive names under it, such as http.log.access.log0. */
-    private const string ACCESS_LOGGER = '~^http\.log\.access(?:\.|$)~';
-
-    public function __construct(
-        private LogLimits $limits,
-        private MonologRecordService $monologRecordService,
-    ) {}
+    public function __construct(private LogLimits $limits) {}
 
     /**
      * Hands the records of the period to onRecord newest first, read back from the cursor or from the end of the period, until onRecord stops the read.
@@ -86,7 +79,7 @@ final readonly class LogReaderService
     {
         $handle = $this->open($source, $source->oldestFile() ?? throw UnreadableLogException::missing($source));
 
-        return $this->datedLine($source->format, $handle, 0)['day'] ?? null;
+        return $this->datedLine($source->format->implementation(), $handle, 0)['day'] ?? null;
     }
 
     /**
@@ -104,6 +97,7 @@ final readonly class LogReaderService
      */
     private function records(LogSource $source, CarbonImmutable $from, CarbonImmutable $until, ?LogCursor $cursor): Generator
     {
+        $format = $source->format->implementation();
         $files = array_values(array_filter($source->fileNames($from, $until), static fn (string $file): bool => is_file($source->filePath($file))));
         $first = $cursor instanceof LogCursor ? $this->cursorFile($source, $files, $cursor->inode) : 0;
         $before = $cursor?->before;
@@ -120,7 +114,7 @@ final readonly class LogReaderService
                 throw new InvalidLogCursorException('The file the cursor points at is shorter than when the cursor was made. Start again without it.');
             }
 
-            foreach ($this->fileRecords($source->format, $handle, $before ?? $this->periodEnd($source->format, $handle, $size, $untilDay)) as $offsets => $record) {
+            foreach ($format->records($this->lines($handle, $before ?? $this->periodEnd($format, $handle, $size, $untilDay))) as $offsets => $record) {
                 [$start, $end] = $offsets;
 
                 // Both kinds of file are chronological, so nothing older falls inside the period.
@@ -164,21 +158,9 @@ final readonly class LogReaderService
     }
 
     /**
-     * @return Generator<array{int, int}, MonologRecordDto|ConsoleLineDto|HandledRequestDto>
-     */
-    private function fileRecords(LogFormatEnum $format, SplFileObject $handle, int $before): Generator
-    {
-        return match ($format) {
-            LogFormatEnum::Monolog => $this->monologRecords($handle, $before),
-            LogFormatEnum::Console => $this->consoleLines($handle, $before),
-            LogFormatEnum::Access => $this->handledRequests($handle, $before),
-        };
-    }
-
-    /**
      * The offset of the first line of the file dated after the day, or the size of the file when none is.
      */
-    private function periodEnd(LogFormatEnum $format, SplFileObject $handle, int $size, string $untilDay): int
+    private function periodEnd(LogFormat $format, SplFileObject $handle, int $size, string $untilDay): int
     {
         $low = 0;
         $high = $size;
@@ -203,7 +185,7 @@ final readonly class LogReaderService
      *
      * @return array{start: int, day: string}|null
      */
-    private function datedLine(LogFormatEnum $format, SplFileObject $handle, int $offset): ?array
+    private function datedLine(LogFormat $format, SplFileObject $handle, int $offset): ?array
     {
         $handle->fseek(max($offset - 1, 0));
 
@@ -214,7 +196,7 @@ final readonly class LogReaderService
 
         while (! $handle->eof()) {
             $start = (int) $handle->ftell();
-            $day = $this->day($format, $handle->fgets());
+            $day = $format->day($handle->fgets());
 
             if ($day !== null) {
                 return ['start' => $start, 'day' => $day];
@@ -222,121 +204,6 @@ final readonly class LogReaderService
         }
 
         return null;
-    }
-
-    /**
-     * The day a line was written on, or null for a line that tells none, such as the stack trace of a monolog record.
-     */
-    private function day(LogFormatEnum $format, string $line): ?string
-    {
-        return match ($format) {
-            LogFormatEnum::Monolog => $this->monologRecordService->header($line)['day'] ?? null,
-            LogFormatEnum::Console => preg_match(self::CONSOLE_TIME, $line, $time) === 1 ? $time[1] : null,
-            LogFormatEnum::Access => $this->handledRequest($line)?->day,
-        };
-    }
-
-    /**
-     * Newest first; lines above the file's first header belong to no record and are skipped.
-     *
-     * @return Generator<array{int, int}, MonologRecordDto>
-     */
-    private function monologRecords(SplFileObject $handle, int $before): Generator
-    {
-        $lines = [];
-        $end = null;
-
-        foreach ($this->lines($handle, $before) as [$start, $lineEnd, $line]) {
-            $end ??= $lineEnd;
-            $lines[] = $line;
-
-            $header = $this->monologRecordService->header($line);
-
-            if ($header !== null) {
-                yield [$start, $end] => new MonologRecordDto($header['day'], $header['time'], $header['level'], array_reverse($lines));
-
-                $lines = [];
-                $end = null;
-            }
-        }
-    }
-
-    /**
-     * Newest first. A line without a timestamp takes the one of the line before it, so it waits until that line is read; lines above the file's first timestamp are skipped.
-     *
-     * @return Generator<array{int, int}, ConsoleLineDto>
-     */
-    private function consoleLines(SplFileObject $handle, int $before): Generator
-    {
-        $waiting = [];
-
-        foreach ($this->lines($handle, $before) as [$start, $end, $text]) {
-            if (trim($text) === '') {
-                continue;
-            }
-
-            if (preg_match(self::CONSOLE_TIME, $text, $time) !== 1) {
-                $waiting[] = [$start, $end, $text];
-
-                continue;
-            }
-
-            foreach ($waiting as [$waitingStart, $waitingEnd, $waitingText]) {
-                yield [$waitingStart, $waitingEnd] => new ConsoleLineDto($time[1], $time[2], $waitingText, ownTime: false);
-            }
-
-            yield [$start, $end] => new ConsoleLineDto($time[1], $time[2], $text, ownTime: true);
-
-            $waiting = [];
-        }
-    }
-
-    /**
-     * Newest first. The other lines of the server count towards the request above them, as the lines of a monolog record do; lines above the file's first request are skipped.
-     *
-     * @return Generator<array{int, int}, HandledRequestDto>
-     */
-    private function handledRequests(SplFileObject $handle, int $before): Generator
-    {
-        $end = null;
-
-        foreach ($this->lines($handle, $before) as [$start, $lineEnd, $line]) {
-            $end ??= $lineEnd;
-            $handled = $this->handledRequest($line);
-
-            if ($handled instanceof HandledRequestDto) {
-                yield [$start, $end] => $handled;
-
-                $end = null;
-            }
-        }
-    }
-
-    /**
-     * A handled request as Caddy's JSON encoder writes it by default, with ts and duration in seconds and size in bytes, dated in the timezone of the application.
-     * A line without a whole number of bytes in size is still a request, one with no size. Any other line, such as a message of the server or of another of its loggers, is null.
-     */
-    private function handledRequest(string $line): ?HandledRequestDto
-    {
-        $entry = json_decode($line, associative: true);
-
-        if (! is_array($entry) || ($entry['msg'] ?? null) !== 'handled request') {
-            return null;
-        }
-
-        $logger = $entry['logger'] ?? null;
-        $ts = $entry['ts'] ?? null;
-        $method = data_get($entry, 'request.method');
-        $uri = data_get($entry, 'request.uri');
-        $status = $entry['status'] ?? null;
-        $duration = $entry['duration'] ?? null;
-        $size = $entry['size'] ?? null;
-
-        if (! is_string($logger) || preg_match(self::ACCESS_LOGGER, $logger) !== 1 || ! is_numeric($ts) || ! is_string($method) || ! is_string($uri) || ! is_int($status) || ! is_numeric($duration)) {
-            return null;
-        }
-
-        return new HandledRequestDto(date('Y-m-d', (int) $ts), date('H:i:s', (int) $ts), strtoupper($method), explode('?', $uri)[0], $status, (float) $duration, is_int($size) ? $size : null);
     }
 
     /**

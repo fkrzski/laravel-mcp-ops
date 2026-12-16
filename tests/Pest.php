@@ -3,7 +3,11 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Fkrzski\LaravelMcpOps\Contracts\Logs\LogFormat;
 use Fkrzski\LaravelMcpOps\Contracts\Queues\HorizonHeartbeats;
+use Fkrzski\LaravelMcpOps\Dto\Logs\ConsoleLineDto;
+use Fkrzski\LaravelMcpOps\Dto\Logs\HandledRequestDto;
+use Fkrzski\LaravelMcpOps\Dto\Logs\MonologRecordDto;
 use Fkrzski\LaravelMcpOps\Dto\Schedule\ScheduledEventDto;
 use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
 use Fkrzski\LaravelMcpOps\Mcp\Prompts\AfterDeployPrompt;
@@ -193,6 +197,34 @@ function accessLogLine(string $time, string $method = 'GET', string $uri = '/', 
     }
 
     return json_encode($entry, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)."\n";
+}
+
+/**
+ * The records a format makes of lines as a file holds them, each ended by a newline: newest first, each with the byte offsets it starts and ends at.
+ *
+ * @template TRecord of MonologRecordDto|ConsoleLineDto|HandledRequestDto
+ *
+ * @param  LogFormat<TRecord>  $format
+ * @param  list<string>  $lines  Oldest first, as they are appended.
+ * @return list<array{array{int, int}, TRecord}>
+ */
+function logFormatRecords(LogFormat $format, array $lines): array
+{
+    $readBack = [];
+    $start = 0;
+
+    foreach ($lines as $line) {
+        array_unshift($readBack, [$start, $start + strlen($line) + 1, $line]);
+        $start += strlen($line) + 1;
+    }
+
+    $records = [];
+
+    foreach ($format->records($readBack) as $offsets => $record) {
+        $records[] = [$offsets, $record];
+    }
+
+    return $records;
 }
 
 /**

@@ -50,7 +50,7 @@ function groupExceptions(
 ): ExceptionGroupsDto {
     $limits ??= logLimits();
     $redaction ??= new LogRedactionService(MaskEnum::cases(), []);
-    $reader = new LogReaderService($limits, monologRecordService($limits));
+    $reader = new LogReaderService($limits);
 
     return new ExceptionGroupService($reader, monologRecordService($limits, $redaction, $basePath), $redaction, $limits, $basePath)->groups(new ExceptionQueryDto(
         source: $source,
