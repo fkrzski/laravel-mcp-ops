@@ -21,6 +21,7 @@ use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use Generator;
 use SplFileObject;
+use SplTempFileObject;
 
 /**
  * Reads the records of a log source over a period back from the newest one, for every tool that reads logs.
@@ -34,7 +35,7 @@ final readonly class LogReaderService
     /**
      * Hands the records of the period to onRecord newest first, read back from the cursor or from the end of the period, until onRecord stops the read.
      *
-     * Reading also ends at the first record older than the period, at the end of the oldest file, or once scan_bytes of log were read.
+     * Reading also ends at the first record older than the period, at the end of the oldest file, once scan_bytes of log were read, or at a gzipped file that inflates to more than scan_bytes.
      * Each file is read back from the end of until, which a bisection finds, so the records newer than the period cost no scan_bytes.
      *
      * @template TFormat of LogFormatEnum
@@ -71,13 +72,26 @@ final readonly class LogReaderService
     }
 
     /**
-     * The day of the first timestamp in the oldest file of the source, or null while that file has none.
+     * The day of the first timestamp in the oldest file of the source, or in the first READ_BYTES of a gzipped one; null while it has none or cannot be inflated.
      *
      * @throws UnreadableLogException
      */
     private function oldestDay(LogSource $source): ?string
     {
-        $handle = $this->open($source, $source->oldestFile() ?? throw UnreadableLogException::missing($source));
+        $file = $source->oldestFile() ?? throw UnreadableLogException::missing($source);
+        [$handle] = $this->open($source, $file);
+
+        // At a damaged gzip file fgets reads nothing forever on PHP 8.5 and throws on 8.6, where fread fails alike.
+        if (str_ends_with($file, '.gz')) {
+            $start = $handle->fread(self::READ_BYTES);
+
+            if ($start === false) {
+                return null;
+            }
+
+            $handle = new SplTempFileObject;
+            $handle->fwrite($start);
+        }
 
         return $this->datedLine($source->format->implementation(), $handle, 0)['day'] ?? null;
     }
@@ -90,7 +104,7 @@ final readonly class LogReaderService
      * @param  LogSource<TFormat>  $source
      * @param  CarbonImmutable  $from  The start of a day.
      * @param  CarbonImmutable  $until  The start of a day, read whole.
-     * @return Generator<array{int, int, int}, (TFormat is LogFormatEnum::Monolog ? MonologRecordDto : (TFormat is LogFormatEnum::Console ? ConsoleLineDto : (TFormat is LogFormatEnum::Access ? HandledRequestDto : never))), mixed, array{LogCursor|null, string|null}> It returns where to read on and the time of the oldest record read once scan_bytes ran out, both null otherwise.
+     * @return Generator<array{int, int, int}, (TFormat is LogFormatEnum::Monolog ? MonologRecordDto : (TFormat is LogFormatEnum::Console ? ConsoleLineDto : (TFormat is LogFormatEnum::Access ? HandledRequestDto : never))), mixed, array{LogCursor|null, string|null}> It returns where to read on, if anywhere, and how far back it read once it stopped early, both null otherwise.
      *
      * @throws InvalidLogCursorException
      * @throws UnreadableLogException
@@ -98,16 +112,27 @@ final readonly class LogReaderService
     private function records(LogSource $source, CarbonImmutable $from, CarbonImmutable $until, ?LogCursor $cursor): Generator
     {
         $format = $source->format->implementation();
-        $files = array_values(array_filter($source->fileNames($from, $until), static fn (string $file): bool => is_file($source->filePath($file))));
+        $files = $source->periodFiles($from, $until);
         $first = $cursor instanceof LogCursor ? $this->cursorFile($source, $files, $cursor->inode) : 0;
         $before = $cursor?->before;
         $fromDay = $from->toDateString();
         $untilDay = $until->toDateString();
         $scanned = 0;
+        $oldest = null;
 
         for ($index = $first, $count = count($files); $index < $count; $index++) {
-            $handle = $this->open($source, $files[$index]);
-            ['ino' => $inode, 'size' => $size] = $handle->fstat();
+            [$handle, $inode] = $this->open($source, $files[$index]);
+
+            // Gzip cannot be read back from its end.
+            if (str_ends_with($files[$index], '.gz')) {
+                $handle = $this->inflated($source, $files[$index], $handle);
+
+                if (! $handle instanceof SplTempFileObject) {
+                    return [null, $oldest === null ? $untilDay.' 23:59:59' : $oldest->day.' '.$oldest->time];
+                }
+            }
+
+            $size = $handle->fstat()['size'];
 
             // Copytruncate, which this does not follow, leaves the file shorter than where the cursor points.
             if ($before !== null && $before > $size) {
@@ -123,6 +148,7 @@ final readonly class LogReaderService
                 }
 
                 $scanned += $end - $start;
+                $oldest = $record;
 
                 if ($record->day <= $untilDay) {
                     yield [$inode, $start, $end] => $record;
@@ -196,7 +222,8 @@ final readonly class LogReaderService
 
         while (! $handle->eof()) {
             $start = (int) $handle->ftell();
-            $day = $format->day($handle->fgets());
+            $line = $handle->fgets();
+            $day = $format->day($line);
 
             if ($day !== null) {
                 return ['start' => $start, 'day' => $day];
@@ -259,12 +286,49 @@ final readonly class LogReaderService
     }
 
     /**
+     * @return array{SplFileObject, int}
+     *
      * @throws UnreadableLogException
      */
-    private function open(LogSource $source, string $file): SplFileObject
+    private function open(LogSource $source, string $file): array
     {
         $path = $source->filePath($file);
+        $handle = is_readable($path) ? new SplFileObject($path, 'rb') : throw UnreadableLogException::unreadable($source, $file);
+        // A compress.zlib:// stream tells no inode.
+        $inode = $handle->fstat()['ino'];
 
-        return is_readable($path) ? new SplFileObject($path, 'rb') : throw UnreadableLogException::unreadable($source, $file);
+        if (! str_ends_with($file, '.gz')) {
+            return [$handle, $inode];
+        }
+
+        if (! in_array('compress.zlib', stream_get_wrappers(), true)) {
+            throw UnreadableLogException::withoutZlib($source, $file);
+        }
+
+        return [new SplFileObject('compress.zlib://'.$path, 'rb'), $inode];
+    }
+
+    private function inflated(LogSource $source, string $file, SplFileObject $gzipped): ?SplTempFileObject
+    {
+        $inflated = new SplTempFileObject;
+        $size = 0;
+
+        while (! $gzipped->eof()) {
+            $block = $gzipped->fread(self::READ_BYTES);
+
+            if ($block === false) {
+                throw UnreadableLogException::damaged($source, $file);
+            }
+
+            $size += strlen($block);
+
+            if ($size > $this->limits->scanBytes) {
+                return null;
+            }
+
+            $inflated->fwrite($block);
+        }
+
+        return $inflated;
     }
 }

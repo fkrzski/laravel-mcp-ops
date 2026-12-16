@@ -16,10 +16,22 @@ process manager keep that output in a file:
 ],
 ```
 
-A source never reads the files Caddy's own `output file` rolls, at 100 MiB by default, as they are named by
-the time of the roll: after the first roll, `requests` sees the current file alone. Keep Caddy's output with
-a process manager, as above, or set `roll_disabled` and rotate the file into `server.log.1` to
-`server.log.5` uncompressed, as logrotate does with `copytruncate` and without `compress`.
+## Files Caddy rolls
+
+Caddy's own `output file` rolls the log at 100 MiB and gzips the rolls by default, naming each by the time
+of the roll, such as `access-2026-12-10T21-13-45.123-size.log.gz`. Set `rotation` to `caddy`, and the
+rolls next to `path` are read after it, newest first:
+
+```php title="config/mcp-ops.php"
+'sources' => [
+    // ...
+    'caddy' => ['format' => 'access', 'path' => '/var/log/caddy/access.log', 'rotation' => 'caddy'],
+],
+```
+
+A roll is opened only when it can hold a day of the period, so reading a day of last week inflates only
+the rolls that can hold it. Rolls compressed with `roll_compression zstd`, or named by a
+`backup_time_format` of your own, are not read.
 
 ## Reading the log
 

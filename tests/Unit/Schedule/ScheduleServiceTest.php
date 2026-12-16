@@ -8,6 +8,7 @@ use Fkrzski\LaravelMcpOps\Dto\Schedule\ScheduleDto;
 use Fkrzski\LaravelMcpOps\Dto\Schedule\ScheduleMetaDto;
 use Fkrzski\LaravelMcpOps\Dto\Schedule\ScheduleRunDto;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
 use Fkrzski\LaravelMcpOps\Enums\Schedule\RunResultEnum;
 use Fkrzski\LaravelMcpOps\Enums\Schedule\TaskStatusEnum;
@@ -49,8 +50,8 @@ function readSchedule(
         new LogReaderService($limits),
         new LogRedactionService(MaskEnum::cases(), ['~(order )\d+~' => '$1[order]']),
         new LogSources([
-            new LogSource('laravel', LogFormatEnum::Monolog, $directory.'/laravel.log', daily: false, backups: 0),
-            new LogSource('cron', LogFormatEnum::Console, $directory.'/cron.log', daily: $daily, backups: 1),
+            new LogSource('laravel', LogFormatEnum::Monolog, $directory.'/laravel.log'),
+            new LogSource('cron', LogFormatEnum::Console, $directory.'/cron.log', $daily ? LogRotationEnum::Daily : null, backups: 1),
         ]),
         $limits,
         new ScheduleConfig($source, $toleranceMinutes),

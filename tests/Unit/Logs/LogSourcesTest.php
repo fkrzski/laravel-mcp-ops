@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogConfigException;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
@@ -17,7 +18,7 @@ it('keeps the sources in their configured order', function (): void {
     ]);
 
     expect(array_column($sources->all(), 'name'))->toBe(['server', 'laravel', 'cron'])
-        ->and($sources->all()[1])->toEqual(new LogSource('laravel', LogFormatEnum::Monolog, '/var/log/laravel.log', daily: true, backups: 0));
+        ->and($sources->all()[1])->toEqual(new LogSource('laravel', LogFormatEnum::Monolog, '/var/log/laravel.log', LogRotationEnum::Daily));
 });
 
 it('names a source keyed by a number', function (): void {

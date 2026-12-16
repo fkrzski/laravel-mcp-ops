@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogConfigException;
 use Fkrzski\LaravelMcpOps\Support\Logs\AccessFormat;
 use Fkrzski\LaravelMcpOps\Support\Logs\ConsoleFormat;
@@ -24,10 +25,11 @@ afterEach(function (): void {
 it('reads a source from its config', function (array $config, LogSource $source): void {
     expect(LogSource::fromConfig('app', $config))->toEqual($source);
 })->with([
-    'rotated daily' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'rotation' => 'daily'], new LogSource('app', LogFormatEnum::Monolog, '/var/log/app.log', daily: true, backups: 0)],
-    'with backups' => [['format' => 'console', 'path' => '/var/log/app.log', 'backups' => 3], new LogSource('app', LogFormatEnum::Console, '/var/log/app.log', daily: false, backups: 3)],
-    'a single file' => [['format' => 'console', 'path' => '/var/log/app.log'], new LogSource('app', LogFormatEnum::Console, '/var/log/app.log', daily: false, backups: 0)],
-    'an access log' => [['format' => 'access', 'path' => '/var/log/server.log', 'backups' => 5], new LogSource('app', LogFormatEnum::Access, '/var/log/server.log', daily: false, backups: 5)],
+    'rotated daily' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'rotation' => 'daily'], new LogSource('app', LogFormatEnum::Monolog, '/var/log/app.log', LogRotationEnum::Daily)],
+    'rolled by Caddy' => [['format' => 'access', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'], new LogSource('app', LogFormatEnum::Access, '/var/log/caddy.log', LogRotationEnum::Caddy)],
+    'with backups' => [['format' => 'console', 'path' => '/var/log/app.log', 'backups' => 3], new LogSource('app', LogFormatEnum::Console, '/var/log/app.log', backups: 3)],
+    'a single file' => [['format' => 'console', 'path' => '/var/log/app.log', 'rotation' => null], new LogSource('app', LogFormatEnum::Console, '/var/log/app.log')],
+    'an access log' => [['format' => 'access', 'path' => '/var/log/server.log', 'backups' => 5], new LogSource('app', LogFormatEnum::Access, '/var/log/server.log', backups: 5)],
 ]);
 
 it('says which config key is wrong', function (array $config, string $message): void {
@@ -38,33 +40,80 @@ it('says which config key is wrong', function (array $config, string $message): 
     'a format that is not text' => [['format' => 1, 'path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console or access.'],
     'no path' => [['format' => 'monolog'], 'mcp-ops.sources.app.path must be the full path of a log file.'],
     'an empty path' => [['format' => 'monolog', 'path' => ''], 'mcp-ops.sources.app.path must be the full path of a log file.'],
-    'an unknown rotation' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'rotation' => 'weekly'], 'mcp-ops.sources.app.rotation must be daily or left out.'],
+    'an unknown rotation' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'rotation' => 'weekly'], 'mcp-ops.sources.app.rotation must be daily, caddy or left out.'],
+    'a rotation that is not text' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'rotation' => true], 'mcp-ops.sources.app.rotation must be daily, caddy or left out.'],
+    'the rolls of Caddy in another format' => [['format' => 'console', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'], 'mcp-ops.sources.app.rotation can be caddy only in the access format.'],
     'negative backups' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'backups' => -1], 'mcp-ops.sources.app.backups must be a whole number from 0 up.'],
     'backups that are not a number' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'backups' => '5'], 'mcp-ops.sources.app.backups must be a whole number from 0 up.'],
 ]);
 
-it('names the files of a daily log by the days of the period, newest first', function (string $path, array $names): void {
-    $source = new LogSource('app', LogFormatEnum::Monolog, $path, daily: true, backups: 0);
+it('lists the days of the period a daily log holds, newest first, each as it is or gzipped', function (string $name, string $extension): void {
+    foreach ([['', ''], ['-2026-11-02', ''], ['-2026-11-03', '.gz'], ['-2026-11-04', ''], ['-2026-11-04', '.gz'], ['-2026-11-05', ''], ['-2026-11-06', '']] as [$day, $gzip]) {
+        File::put($this->logDirectory.'/'.$name.$day.$extension.$gzip, '');
+    }
 
-    expect($source->fileNames(CarbonImmutable::parse('2026-11-03'), CarbonImmutable::parse('2026-11-05')))->toBe($names);
+    File::put($this->logDirectory.'/other-2026-11-04'.$extension, '');
+    $source = new LogSource('app', LogFormatEnum::Monolog, $this->logDirectory.'/'.$name.$extension, LogRotationEnum::Daily);
+
+    expect($source->periodFiles(CarbonImmutable::parse('2026-11-03'), CarbonImmutable::parse('2026-11-05')))
+        ->toBe([$name.'-2026-11-05'.$extension, $name.'-2026-11-04'.$extension, $name.'-2026-11-03'.$extension.'.gz']);
 })->with([
-    'with an extension' => ['/var/log/laravel.log', ['laravel-2026-11-05.log', 'laravel-2026-11-04.log', 'laravel-2026-11-03.log']],
-    'without one' => ['/var/log/worker', ['worker-2026-11-05', 'worker-2026-11-04', 'worker-2026-11-03']],
+    'with an extension' => ['laravel', '.log'],
+    'without one' => ['worker', ''],
 ]);
 
-it('names one daily file for a period of one day', function (): void {
-    $source = new LogSource('app', LogFormatEnum::Monolog, '/var/log/laravel.log', daily: true, backups: 0);
+it('lists the file and its backups whatever the days, each backup as it is or gzipped', function (): void {
+    foreach (['horizon.log', 'horizon.log.1', 'horizon.log.1.gz', 'horizon.log.2.gz', 'horizon.log.4', 'horizon.log.5.gz'] as $file) {
+        File::put($this->logDirectory.'/'.$file, '');
+    }
 
-    expect($source->fileNames(CarbonImmutable::parse('2026-11-05'), CarbonImmutable::parse('2026-11-05')))->toBe(['laravel-2026-11-05.log']);
+    $source = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', backups: 4);
+
+    expect($source->periodFiles(CarbonImmutable::parse('2026-11-05'), CarbonImmutable::parse('2026-11-05')))
+        ->toBe(['horizon.log', 'horizon.log.1', 'horizon.log.2.gz', 'horizon.log.4']);
 });
 
-it('names the file and its backups whatever the days', function (int $backups, array $names): void {
-    $source = new LogSource('app', LogFormatEnum::Console, '/var/log/horizon.log', daily: false, backups: $backups);
+it('lists the file and the rolls of Caddy newest first, by the time of the roll and then the number of a roll that shares it', function (): void {
+    foreach ([
+        'caddy.log',
+        'caddy-2026-11-03T08-00-00.000.log.gz',
+        'caddy-2026-11-04T09-30-00.500-size.log',
+        'caddy-2026-11-04T09-30-00.500-size_1.log',
+        'caddy-2026-11-04T09-30-00.500-size_1.log.gz',
+        'caddy-2026-11-04T09-30-00.500-size_2.log.gz',
+        'caddy-2026-11-04T09-30-00.500-size_10.log',
+        'caddy-2026-11-05T00-00-00-time.log',
+        'caddy-2026-11-05T10-00-00.000-size.log.gz.tmp',
+        'caddy-2026-11-05T11-00-00.000-size.log.zst',
+        'caddy-2026-11-04.log',
+        'caddy-access.log',
+        'other-2026-11-04T09-30-00.500-size.log',
+    ] as $file) {
+        File::put($this->logDirectory.'/'.$file, '');
+    }
 
-    expect($source->fileNames(CarbonImmutable::parse('2026-11-05'), CarbonImmutable::parse('2026-11-05')))->toBe($names);
+    expect(new LogSource('caddy', LogFormatEnum::Access, $this->logDirectory.'/caddy.log', LogRotationEnum::Caddy)->existingFiles())->toBe([
+        'caddy.log',
+        'caddy-2026-11-05T00-00-00-time.log',
+        'caddy-2026-11-04T09-30-00.500-size_10.log',
+        'caddy-2026-11-04T09-30-00.500-size_2.log.gz',
+        'caddy-2026-11-04T09-30-00.500-size_1.log',
+        'caddy-2026-11-04T09-30-00.500-size.log',
+        'caddy-2026-11-03T08-00-00.000.log.gz',
+    ]);
+});
+
+it('lists the rolls of Caddy that can hold a day of the period, give or take a day for the time of the roll', function (string $day, array $files): void {
+    foreach (['caddy.log', 'caddy-2026-11-01T12-00-00.000-size.log.gz', 'caddy-2026-11-03T12-00-00.000-size.log.gz', 'caddy-2026-11-05T12-00-00.000-size.log.gz', 'caddy-2026-11-08T12-00-00.000-size.log'] as $file) {
+        File::put($this->logDirectory.'/'.$file, '');
+    }
+
+    $source = new LogSource('caddy', LogFormatEnum::Access, $this->logDirectory.'/caddy.log', LogRotationEnum::Caddy);
+
+    expect($source->periodFiles(CarbonImmutable::parse($day), CarbonImmutable::parse($day)))->toBe($files);
 })->with([
-    'none' => [0, ['horizon.log']],
-    'two' => [2, ['horizon.log', 'horizon.log.1', 'horizon.log.2']],
+    'a day between two rolls' => ['2026-11-04', ['caddy.log', 'caddy-2026-11-08T12-00-00.000-size.log', 'caddy-2026-11-05T12-00-00.000-size.log.gz', 'caddy-2026-11-03T12-00-00.000-size.log.gz']],
+    'a day of the oldest roll' => ['2026-11-01', ['caddy.log', 'caddy-2026-11-03T12-00-00.000-size.log.gz', 'caddy-2026-11-01T12-00-00.000-size.log.gz']],
 ]);
 
 it('finds the oldest backup that exists', function (): void {
@@ -72,7 +121,7 @@ it('finds the oldest backup that exists', function (): void {
         File::put($this->logDirectory.'/'.$file, '');
     }
 
-    $source = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', daily: false, backups: 5);
+    $source = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', backups: 5);
 
     expect($source->oldestFile())->toBe('horizon.log.3');
 });
@@ -82,37 +131,38 @@ it('finds the oldest day of a daily log among the other files of its directory',
         File::put($this->logDirectory.'/'.$file, '');
     }
 
-    $source = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', daily: true, backups: 0);
+    $source = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', LogRotationEnum::Daily);
 
     expect($source->oldestFile())->toBe('laravel-2026-11-02.log');
 });
 
-it('finds no oldest file while the source has none', function (bool $daily): void {
+it('finds no oldest file while the source has none', function (?LogRotationEnum $rotation): void {
     File::put($this->logDirectory.'/other.log', '');
 
-    expect(new LogSource('app', LogFormatEnum::Monolog, $this->logDirectory.'/app.log', $daily, backups: 2)->oldestFile())->toBeNull();
+    expect(new LogSource('app', LogFormatEnum::Access, $this->logDirectory.'/app.log', $rotation, backups: 2)->oldestFile())->toBeNull();
 })->with([
-    'daily' => true,
-    'with backups' => false,
+    'daily' => [LogRotationEnum::Daily],
+    'rolled by Caddy' => [LogRotationEnum::Caddy],
+    'with backups' => [null],
 ]);
 
 it('finds no daily file in a directory that does not exist', function (): void {
-    expect(new LogSource('app', LogFormatEnum::Monolog, $this->logDirectory.'/missing/app.log', daily: true, backups: 0)->oldestFile())->toBeNull();
+    expect(new LogSource('app', LogFormatEnum::Monolog, $this->logDirectory.'/missing/app.log', LogRotationEnum::Daily)->oldestFile())->toBeNull();
 });
 
-it('lists the files a source holds now, newest first', function (bool $daily, array $files): void {
-    foreach (['horizon.log', 'horizon.log.2', 'horizon.log.4', 'horizon-2026-11-02.log', 'horizon-2026-11-04.log', 'horizon-worker.log', 'other.log'] as $file) {
+it('lists the files a source holds now, newest first', function (?LogRotationEnum $rotation, array $files): void {
+    foreach (['horizon.log', 'horizon.log.2', 'horizon.log.3.gz', 'horizon.log.4', 'horizon-2026-11-02.log', 'horizon-2026-11-03.log.gz', 'horizon-2026-11-04.log', 'horizon-worker.log', 'other.log'] as $file) {
         File::put($this->logDirectory.'/'.$file, '');
     }
 
-    expect(new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', $daily, backups: 3)->existingFiles())->toBe($files);
+    expect(new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', $rotation, backups: 3)->existingFiles())->toBe($files);
 })->with([
-    'daily' => [true, ['horizon-2026-11-04.log', 'horizon-2026-11-02.log']],
-    'with backups' => [false, ['horizon.log', 'horizon.log.2']],
+    'daily' => [LogRotationEnum::Daily, ['horizon-2026-11-04.log', 'horizon-2026-11-03.log.gz', 'horizon-2026-11-02.log']],
+    'with backups' => [null, ['horizon.log', 'horizon.log.2', 'horizon.log.3.gz']],
 ]);
 
 it('puts every file of the source next to its path', function (): void {
-    expect(new LogSource('app', LogFormatEnum::Monolog, '/var/log/app/laravel.log', daily: true, backups: 0)->filePath('laravel-2026-11-05.log'))
+    expect(new LogSource('app', LogFormatEnum::Monolog, '/var/log/app/laravel.log', LogRotationEnum::Daily)->filePath('laravel-2026-11-05.log'))
         ->toBe('/var/log/app'.DIRECTORY_SEPARATOR.'laravel-2026-11-05.log');
 });
 

@@ -16,13 +16,15 @@ description: How log-entries pages through a log newest first, and how exception
 
 A page stops after reading `scan_bytes` of log, so a rare level or phrase can return a short page with
 `nextCursor` still set. The days after `until` are skipped by bisecting each file, so they never count
-towards it.
+towards it. A gzipped file that inflates to more than `scan_bytes` is never read, so `nextCursor` is
+`null` at it.
 
 ### Cursor
 
 `nextCursor` reads on to older entries. It holds the inode of a file of the source and a byte offset,
-so it follows a file that `backups` rotation renamed. A cursor whose file is gone, lies outside the
-source and the days, or is shorter than the offset is refused, and the agent starts again without it.
+so it follows a file that `backups` rotation renamed, gzipped or not. A cursor whose file is gone or
+gzipped since, lies outside the source and the days, or is shorter than the offset is refused, and the
+agent starts again without it.
 
 <Aside type="caution" title="No copytruncate">
 Rotation by copytruncate copies the log away and empties it in place, so a cursor cannot follow it

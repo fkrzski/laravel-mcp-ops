@@ -8,6 +8,9 @@ Read-only diagnostic tools an AI agent uses to debug a Laravel application in pr
 A log file, with its rotated copies, that the agent may read and knows only by its configured name.
 _Avoid_: log, file, channel
 
+**Roll**:
+A file Caddy's own output file rolled away from a log source, named by the time of the roll, which is the time of the newest record it can hold.
+
 **Format**:
 The shape of the lines of a log source: monolog, console or access.
 _Avoid_: type, driver

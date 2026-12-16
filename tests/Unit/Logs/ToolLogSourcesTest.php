@@ -50,7 +50,7 @@ it('names the sources of a tool whose entries carry a level', function (): void 
 });
 
 it('resolves a source of the tool by its name', function (): void {
-    expect(toolLogSources(ToolEnum::Schedule)->resolve('cron'))->toEqual(new LogSource('cron', LogFormatEnum::Console, '/var/log/cron.log', daily: false, backups: 2));
+    expect(toolLogSources(ToolEnum::Schedule)->resolve('cron'))->toEqual(new LogSource('cron', LogFormatEnum::Console, '/var/log/cron.log', backups: 2));
 });
 
 it('refuses a source the tool does not read', function (ToolEnum $tool, string $name, string $message): void {

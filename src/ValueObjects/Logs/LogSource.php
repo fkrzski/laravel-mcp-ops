@@ -6,26 +6,32 @@ namespace Fkrzski\LaravelMcpOps\ValueObjects\Logs;
 
 use Carbon\CarbonImmutable;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogConfigException;
 
 /**
- * One log from mcp-ops.sources: its files all sit next to path.
+ * One log from mcp-ops.sources: its files all sit next to path, and each of them but path may be gzipped.
  *
  * @template-covariant TFormat of LogFormatEnum = LogFormatEnum
  */
 final readonly class LogSource
 {
+    /** Such as laravel-2026-12-10.log. */
+    private const string DAILY_FILE = '~^(?<name>%1$s-(?<time>\d{4}-\d{2}-\d{2})%2$s)(?:\.gz)?$~';
+
+    /** Such as access-2026-12-10T21-13-45.123-size_1.log, or without the reason before Caddy 2.11.1. */
+    private const string CADDY_ROLL = '~^(?<name>%1$s-(?<time>\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(?:\.\d{3})?)(?:-[a-z]+(?:_\d+)?)?%2$s)(?:\.gz)?$~';
+
     /**
      * @param  TFormat  $format
-     * @param  bool  $daily  Files named {name}-Y-m-d next to path, as Laravel's daily channel writes them.
-     * @param  int  $backups  Without daily rotation, the rotated copies path.1 to path.N read after path.
+     * @param  int  $backups  Without a rotation, the rotated copies path.1 to path.N read after path.
      */
     public function __construct(
         public string $name,
         public LogFormatEnum $format,
         public string $path,
-        public bool $daily,
-        public int $backups,
+        public ?LogRotationEnum $rotation = null,
+        public int $backups = 0,
     ) {}
 
     /**
@@ -38,7 +44,7 @@ final readonly class LogSource
         $key = 'mcp-ops.sources.'.$name;
         $format = is_string($config['format'] ?? null) ? LogFormatEnum::tryFrom($config['format']) : null;
         $path = $config['path'] ?? null;
-        $rotation = $config['rotation'] ?? null;
+        $rotation = is_string($config['rotation'] ?? null) ? LogRotationEnum::tryFrom($config['rotation']) : null;
         $backups = $config['backups'] ?? 0;
 
         if (! $format instanceof LogFormatEnum) {
@@ -49,15 +55,19 @@ final readonly class LogSource
             throw new InvalidLogConfigException($key.'.path must be the full path of a log file.');
         }
 
-        if ($rotation !== null && $rotation !== 'daily') {
-            throw new InvalidLogConfigException($key.'.rotation must be daily or left out.');
+        if (! $rotation instanceof LogRotationEnum && ($config['rotation'] ?? null) !== null) {
+            throw new InvalidLogConfigException($key.'.rotation must be daily, caddy or left out.');
+        }
+
+        if ($rotation === LogRotationEnum::Caddy && $format !== LogFormatEnum::Access) {
+            throw new InvalidLogConfigException($key.'.rotation can be caddy only in the access format.');
         }
 
         if (! is_int($backups) || $backups < 0) {
             throw new InvalidLogConfigException($key.'.backups must be a whole number from 0 up.');
         }
 
-        return new self($name, $format, $path, $rotation === 'daily', $backups);
+        return new self($name, $format, $path, $rotation, $backups);
     }
 
     /**
@@ -73,25 +83,20 @@ final readonly class LogSource
     }
 
     /**
-     * Newest first: the days of the period with daily rotation, otherwise path and its backups whatever the days.
+     * Newest first, the files of the period that exist.
      *
      * @param  CarbonImmutable  $from  The start of a day.
      * @param  CarbonImmutable  $until  The start of a day.
      * @return list<string>
      */
-    public function fileNames(CarbonImmutable $from, CarbonImmutable $until): array
+    public function periodFiles(CarbonImmutable $from, CarbonImmutable $until): array
     {
-        if (! $this->daily) {
-            return $this->rotatedFileNames();
-        }
-
-        $names = [];
-
-        for ($day = $until; $day >= $from; $day = $day->subDay()) {
-            $names[] = $this->dailyFileName($day->toDateString());
-        }
-
-        return $names;
+        return match ($this->rotation) {
+            LogRotationEnum::Daily => $this->dailyFiles($from->toDateString(), $until->toDateString()),
+            // A roll is named in UTC or the time of the server, at most a day off the days of the app.
+            LogRotationEnum::Caddy => [...$this->currentFile(), ...$this->rolls($from->subDay()->toDateString(), $until->addDay()->toDateString())],
+            null => $this->rotatedFiles(),
+        };
     }
 
     /**
@@ -103,27 +108,17 @@ final readonly class LogSource
     }
 
     /**
-     * Newest first, the files the source holds now: every day of a daily log, otherwise path and the backups that exist.
+     * Newest first, the files the source holds now.
      *
      * @return list<string>
      */
     public function existingFiles(): array
     {
-        if (! $this->daily) {
-            return array_values(array_filter($this->rotatedFileNames(), fn (string $name): bool => is_file($this->filePath($name))));
-        }
-
-        $pattern = str_replace('%', '\d{4}-\d{2}-\d{2}', '~^'.preg_quote($this->dailyFileName('%'), '~').'$~');
-        $names = [];
-
-        // glob() sorts by name, and the date in the name sorts the days.
-        foreach (glob($this->filePath('*')) ?: [] as $path) {
-            if (preg_match($pattern, basename($path)) === 1) {
-                array_unshift($names, basename($path));
-            }
-        }
-
-        return $names;
+        return match ($this->rotation) {
+            LogRotationEnum::Daily => array_column($this->datedFiles(self::DAILY_FILE), 'file'),
+            LogRotationEnum::Caddy => [...$this->currentFile(), ...array_column($this->datedFiles(self::CADDY_ROLL), 'file')],
+            null => $this->rotatedFiles(),
+        };
     }
 
     public function filePath(string $name): string
@@ -134,21 +129,82 @@ final readonly class LogSource
     /**
      * @return list<string>
      */
-    private function rotatedFileNames(): array
+    private function currentFile(): array
     {
-        $names = [basename($this->path)];
-
-        for ($backup = 1; $backup <= $this->backups; $backup++) {
-            $names[] = basename($this->path).'.'.$backup;
-        }
-
-        return $names;
+        return is_file($this->path) ? [basename($this->path)] : [];
     }
 
-    private function dailyFileName(string $day): string
+    /**
+     * @return list<string>
+     */
+    private function rotatedFiles(): array
+    {
+        $files = $this->currentFile();
+
+        for ($backup = 1; $backup <= $this->backups; $backup++) {
+            $file = basename($this->path).'.'.$backup;
+
+            // Both exist while it is being gzipped, and only it is whole then.
+            if (is_file($this->filePath($file))) {
+                $files[] = $file;
+            } elseif (is_file($this->filePath($file.'.gz'))) {
+                $files[] = $file.'.gz';
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function dailyFiles(string $fromDay, string $untilDay): array
+    {
+        return array_column(array_filter(
+            $this->datedFiles(self::DAILY_FILE),
+            static fn (array $file): bool => $file['day'] >= $fromDay && $file['day'] <= $untilDay,
+        ), 'file');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function rolls(string $firstDay, string $lastDay): array
+    {
+        $rolls = $this->datedFiles(self::CADDY_ROLL);
+        $files = [];
+
+        foreach ($rolls as $index => $roll) {
+            // A roll holds what was logged since the roll before it.
+            $startDay = $rolls[$index + 1]['day'] ?? $firstDay;
+
+            if ($roll['day'] >= $firstDay && $startDay <= $lastDay) {
+                $files[] = $roll['file'];
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * @return list<array{file: string, day: string}>
+     */
+    private function datedFiles(string $pattern): array
     {
         $file = pathinfo($this->path);
+        $pattern = sprintf($pattern, preg_quote($file['filename'], '~'), isset($file['extension']) ? preg_quote('.'.$file['extension'], '~') : '');
+        $files = [];
 
-        return $file['filename'].'-'.$day.(isset($file['extension']) ? '.'.$file['extension'] : '');
+        // glob() sorts a file before its .gz, so ??= keeps the file.
+        foreach (glob($this->filePath('*')) ?: [] as $path) {
+            if (preg_match($pattern, basename($path), $match) === 1) {
+                $files[$match['name']] ??= ['file' => basename($path), 'day' => substr($match['time'], 0, 10)];
+            }
+        }
+
+        // Puts _10 after _2.
+        krsort($files, SORT_NATURAL);
+
+        return array_values($files);
     }
 }

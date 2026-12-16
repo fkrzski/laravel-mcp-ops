@@ -61,7 +61,7 @@ final readonly class AboutSection
     private function logSources(): string
     {
         return implode(', ', array_map(
-            static fn (LogSource $source): string => sprintf('%s (%s, %s)', $source->name, $source->format->value, $source->daily ? 'daily' : $source->backups.' backups'),
+            static fn (LogSource $source): string => sprintf('%s (%s, %s)', $source->name, $source->format->value, $source->rotation->value ?? $source->backups.' backups'),
             $this->sources->all(),
         ));
     }

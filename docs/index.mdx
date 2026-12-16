@@ -22,7 +22,7 @@ before the text leaves your server. It powers the production diagnostics of
 - **An error tracker from your log** — [`exceptions`](/laravel-mcp-ops/logs#exceptions) groups errors
   by class and the first place they passed through outside `vendor/`, per day and per hour.
 - **Any log file** — [sources](/laravel-mcp-ops/configuration#log-sources) by name with a full path
-  and daily or numbered rotation. The agent only ever sends the name.
+  and daily, numbered or Caddy's own rotation, gzipped or not. The agent only ever sends the name.
 - **Sized for a context window** — pages, groups and the bytes a call may read are
   [limits](/laravel-mcp-ops/configuration#limits) you fit to your agents.
 - **Prompts** — [`triage` and `after-deploy`](/laravel-mcp-ops/prompts) walk an agent through the tools

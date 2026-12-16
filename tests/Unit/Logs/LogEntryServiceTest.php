@@ -7,6 +7,7 @@ use Fkrzski\LaravelMcpOps\Dto\Logs\LogMetaDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\LogPageDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\LogQueryDto;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
+use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogEntryService;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogReaderService;
@@ -22,8 +23,8 @@ mutates(LogEntryService::class);
 
 beforeEach(function (): void {
     $this->logDirectory = logDirectory();
-    $this->laravel = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', daily: true, backups: 0);
-    $this->horizon = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', daily: false, backups: 5);
+    $this->laravel = new LogSource('laravel', LogFormatEnum::Monolog, $this->logDirectory.'/laravel.log', LogRotationEnum::Daily);
+    $this->horizon = new LogSource('horizon', LogFormatEnum::Console, $this->logDirectory.'/horizon.log', backups: 5);
 });
 
 afterEach(function (): void {
@@ -195,6 +196,7 @@ it('names the configured limits in its note', function (): void {
         'Newest entries first. A monolog entry keeps frame #0 and the frames outside vendor/ of each stack trace; the vendor frames between them are only counted. '
         .'A line is cut at 1,234 characters, a stack frame at 99 and an entry at 4,321. '
         .'The masks in meta are applied, and phrase is matched against this shortened, masked text. Pass nextCursor back as cursor for older entries; it is null once nothing older is left. '
-        .'A page holds at most 7 entries and about 12,345 characters, and stops after reading 1024 MB of log, so with a rare level or phrase it can come back short or empty while nextCursor is still set: keep following it.',
+        .'A page holds at most 7 entries and about 12,345 characters, and stops after reading 1024 MB of log, so with a rare level or phrase it can come back short or empty while nextCursor is still set: keep following it. '
+        .'A gzipped file of the log that inflates to more than 1024 MB is never read, so nextCursor is null at it too.',
     );
 });
