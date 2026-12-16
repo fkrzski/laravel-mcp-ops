@@ -35,7 +35,7 @@ return [
         'health' => true,
         // Needs Horizon.
         'queues' => true,
-        // Needs a source in the caddy format.
+        // Needs a source in the caddy or combined format.
         'requests' => true,
     ],
 
@@ -48,16 +48,20 @@ return [
     | model only ever sends that name, never a path.
     |
     | - format: "monolog" (Laravel's log records), "console" (lines of
-    |   artisan output, which carry no level) or "caddy" (the JSON access log
-    |   of Caddy or FrankenPHP, which only the requests tool counts, as its
-    |   lines hold the addresses and headers of the clients). "access" still
-    |   reads as "caddy", as it did in 0.1.
+    |   artisan output, which carry no level), "caddy" (the JSON access log
+    |   of Caddy or FrankenPHP) or "combined" (the access log of nginx or
+    |   Apache). Only the requests tool counts the last two, as their lines
+    |   hold the addresses and headers of the clients. "access" still reads
+    |   as "caddy", as it did in 0.1.
     | - path: the full path of the log file, in any directory.
     | - rotation: "daily" reads the {name}-Y-m-d files next to path, as
     |   Laravel's daily channel writes them; "caddy", in the caddy format,
     |   the files Caddy's own output file rolls next to path.
     | - backups: without a rotation, how many rotated copies path.1 to
     |   path.N are read after path. 0 reads path alone.
+    | - duration_unit: in the combined format, the unit of the time the
+    |   server took that ends each line: "s", "ms" or "us". Left out, the
+    |   requests have no times.
     |
     | Every file but path may be gzipped, such as path.1.gz, which takes
     | the zlib extension of PHP to read.

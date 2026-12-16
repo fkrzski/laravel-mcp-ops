@@ -128,6 +128,16 @@ it('hides the tool from every user once switched off', function (): void {
     OpsServer::tool(RequestsTool::class)->assertNotRegistered();
 });
 
+it('groups a combined log of nginx, without times where its lines hold none', function (): void {
+    config(['mcp-ops.sources.edge' => ['format' => 'combined', 'path' => $this->logDirectory.'/access.log']]);
+    writeLogFile($this->logDirectory, 'access.log', [combinedLogLine('2026-11-05 09:30:00', uri: '/reports?token=SECRET123')]);
+
+    OpsServer::tool(RequestsTool::class, ['source' => 'edge'])
+        ->assertOk()
+        ->assertSee('"groups":[{"method":"GET","route":"reports","name":null,"unrouted":null,"requests":1,"statuses":{"2xx":1,"3xx":0,"4xx":0,"5xx":0},"errorStatuses":[],"p50Ms":null,"p95Ms":null,"maxMs":null,"p50Bytes":5120,"maxBytes":5120}]')
+        ->assertDontSee(['SECRET123', '203.0.113.7', 'jane', 'Mozilla']);
+});
+
 it('reads only the sources in its formats and hides itself without one', function (): void {
     OpsServer::tool(RequestsTool::class, ['source' => 'app'])->assertHasErrors(['The selected source is invalid.']);
 

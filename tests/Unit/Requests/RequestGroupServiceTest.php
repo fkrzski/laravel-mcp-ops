@@ -6,6 +6,7 @@ use Fkrzski\LaravelMcpOps\Dto\Logs\LogPeriodMetaDto;
 use Fkrzski\LaravelMcpOps\Dto\Requests\RequestGroupDto;
 use Fkrzski\LaravelMcpOps\Dto\Requests\RequestGroupsDto;
 use Fkrzski\LaravelMcpOps\Dto\Requests\RequestQueryDto;
+use Fkrzski\LaravelMcpOps\Enums\Logs\DurationUnitEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
 use Fkrzski\LaravelMcpOps\Enums\Requests\RequestSortEnum;
@@ -36,7 +37,7 @@ afterEach(function (): void {
 });
 
 /**
- * @param  LogSource<LogFormatEnum::Caddy>  $source
+ * @param  LogSource<LogFormatEnum::Caddy|LogFormatEnum::Combined>  $source
  */
 function groupRequests(
     LogSource $source,
@@ -63,7 +64,7 @@ function groupRequests(
  * @param  array{int, int, int, int}  $statuses  2xx to 5xx.
  * @param  array<int, int>  $errorStatuses
  */
-function requestGroup(?string $method, ?string $route, ?string $name, ?UnroutedGroupEnum $unrouted, int $requests, array $statuses, array $errorStatuses, float $p50Ms, float $p95Ms, float $maxMs): RequestGroupDto
+function requestGroup(?string $method, ?string $route, ?string $name, ?UnroutedGroupEnum $unrouted, int $requests, array $statuses, array $errorStatuses, ?float $p50Ms, ?float $p95Ms, ?float $maxMs): RequestGroupDto
 {
     return new RequestGroupDto($method, $route, $name, $unrouted, $requests, array_combine(['2xx', '3xx', '4xx', '5xx'], $statuses), $errorStatuses, $p50Ms, $p95Ms, $maxMs, 5_120, 5_120);
 }
@@ -118,6 +119,23 @@ it('tells the times and response sizes at the nearest rank of every request of a
     'twenty one' => [21, 11, 20],
     'a hundred and twelve, where rounding would miss the 95th' => [112, 56, 107],
 ]);
+
+it('counts the requests the log gives no time for, but leaves them out of the times, and lists a group with none last', function (): void {
+    $nginx = new LogSource('nginx', LogFormatEnum::Combined, $this->logDirectory.'/access.log', durationUnit: DurationUnitEnum::Seconds);
+    writeLogFile($this->logDirectory, 'access.log', [
+        combinedLogLine('2026-11-05 09:00:00', uri: '/users/1', after: ' 0.010'),
+        combinedLogLine('2026-11-05 09:01:00', uri: '/users/2', status: 500, after: ' -'),
+        combinedLogLine('2026-11-05 09:02:00', uri: '/users/3', after: ' 0.030'),
+        combinedLogLine('2026-11-05 09:03:00', 'POST', '/users', 201, after: ' -'),
+        combinedLogLine('2026-11-05 09:04:00', uri: '/wp-login.php', status: 404, after: ' -'),
+    ]);
+
+    expect(groupRequests($nginx)->groups)->toEqual([
+        requestGroup('GET', 'users/{user}', 'users.show', null, 3, [2, 0, 0, 1], [500 => 1], 10.0, 30.0, 30.0),
+        requestGroup(null, null, null, UnroutedGroupEnum::From400, 1, [0, 0, 1, 0], [404 => 1], null, null, null),
+        requestGroup('POST', 'users', null, null, 1, [1, 0, 0, 0], [], null, null, null),
+    ]);
+});
 
 it('counts each status from 400 apart, lowest first', function (): void {
     Route::get('reports', static fn (): string => 'reports');

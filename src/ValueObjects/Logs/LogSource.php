@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Fkrzski\LaravelMcpOps\ValueObjects\Logs;
 
 use Carbon\CarbonImmutable;
+use Fkrzski\LaravelMcpOps\Contracts\Logs\LogFormat;
+use Fkrzski\LaravelMcpOps\Enums\Logs\DurationUnitEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogConfigException;
@@ -25,6 +27,7 @@ final readonly class LogSource
     /**
      * @param  TFormat  $format
      * @param  int  $backups  Without a rotation, the rotated copies path.1 to path.N read after path.
+     * @param  DurationUnitEnum|null  $durationUnit  In the combined format, the unit of the time the server took that ends each line; null when the lines hold none.
      */
     public function __construct(
         public string $name,
@@ -32,6 +35,7 @@ final readonly class LogSource
         public string $path,
         public ?LogRotationEnum $rotation = null,
         public int $backups = 0,
+        public ?DurationUnitEnum $durationUnit = null,
     ) {}
 
     /**
@@ -46,9 +50,10 @@ final readonly class LogSource
         $path = $config['path'] ?? null;
         $rotation = is_string($config['rotation'] ?? null) ? LogRotationEnum::tryFrom($config['rotation']) : null;
         $backups = $config['backups'] ?? 0;
+        $durationUnit = is_string($config['duration_unit'] ?? null) ? DurationUnitEnum::tryFrom($config['duration_unit']) : null;
 
         if (! $format instanceof LogFormatEnum) {
-            throw new InvalidLogConfigException($key.'.format must be monolog, console or caddy.');
+            throw new InvalidLogConfigException($key.'.format must be monolog, console, caddy or combined.');
         }
 
         if (! is_string($path) || $path === '') {
@@ -67,7 +72,15 @@ final readonly class LogSource
             throw new InvalidLogConfigException($key.'.backups must be a whole number from 0 up.');
         }
 
-        return new self($name, $format, $path, $rotation, $backups);
+        if (! $durationUnit instanceof DurationUnitEnum && ($config['duration_unit'] ?? null) !== null) {
+            throw new InvalidLogConfigException($key.'.duration_unit must be s, ms, us or left out.');
+        }
+
+        if ($durationUnit instanceof DurationUnitEnum && $format !== LogFormatEnum::Combined) {
+            throw new InvalidLogConfigException($key.'.duration_unit can be set only in the combined format.');
+        }
+
+        return new self($name, $format, $path, $rotation, $backups, $durationUnit);
     }
 
     /**
@@ -80,6 +93,11 @@ final readonly class LogSource
     public function isInFormat(LogFormatEnum ...$formats): bool
     {
         return in_array($this->format, $formats, true);
+    }
+
+    public function logFormat(): LogFormat
+    {
+        return $this->format->implementation($this->durationUnit);
     }
 
     /**

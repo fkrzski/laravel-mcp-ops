@@ -200,6 +200,16 @@ function caddyLogLine(string $time, string $method = 'GET', string $uri = '/', i
 }
 
 /**
+ * A request as nginx writes it in the combined format, with the address, the user, the referer and the user agent none of the tools may return.
+ *
+ * @param  string  $after  Fields the server writes after the user agent, such as the time it took.
+ */
+function combinedLogLine(string $time, string $method = 'GET', string $uri = '/', int $status = 200, string $size = '5120', string $after = ''): string
+{
+    return '203.0.113.7 - jane ['.CarbonImmutable::parse($time)->format('d/M/Y:H:i:s O')."] \"{$method} {$uri} HTTP/2.0\" {$status} {$size} \"https://jane.example.org/profile\" \"Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/145.0\"{$after}\n";
+}
+
+/**
  * The records a format makes of lines as a file holds them, each ended by a newline: newest first, each with the byte offsets it starts and ends at.
  *
  * @template TRecord of MonologRecordDto|ConsoleLineDto|HandledRequestDto

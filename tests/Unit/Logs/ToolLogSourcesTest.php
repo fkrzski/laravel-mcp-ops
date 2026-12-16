@@ -23,6 +23,7 @@ function toolLogSources(ToolEnum $tool): ToolLogSources
         'cron' => ['format' => 'console', 'path' => '/var/log/cron.log', 'backups' => 2],
         'audit' => ['format' => 'monolog', 'path' => '/var/log/audit.log'],
         'proxy' => ['format' => 'caddy', 'path' => '/var/log/proxy.log'],
+        'edge' => ['format' => 'combined', 'path' => '/var/log/nginx/access.log'],
     ])->for($tool);
 }
 
@@ -34,7 +35,7 @@ it('offers a tool the sources in its formats, in their configured order, the fir
 })->with([
     'log-entries, which leaves the access logs out' => [ToolEnum::LogEntries, ['horizon', 'laravel', 'cron', 'audit']],
     'exceptions' => [ToolEnum::Exceptions, ['laravel', 'audit']],
-    'requests' => [ToolEnum::Requests, ['server', 'proxy']],
+    'requests' => [ToolEnum::Requests, ['server', 'proxy', 'edge']],
     'schedule' => [ToolEnum::Schedule, ['horizon', 'cron']],
 ]);
 

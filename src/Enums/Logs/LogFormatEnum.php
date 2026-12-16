@@ -6,6 +6,7 @@ namespace Fkrzski\LaravelMcpOps\Enums\Logs;
 
 use Fkrzski\LaravelMcpOps\Contracts\Logs\LogFormat;
 use Fkrzski\LaravelMcpOps\Support\Logs\CaddyFormat;
+use Fkrzski\LaravelMcpOps\Support\Logs\CombinedFormat;
 use Fkrzski\LaravelMcpOps\Support\Logs\ConsoleFormat;
 use Fkrzski\LaravelMcpOps\Support\Logs\MonologFormat;
 
@@ -20,6 +21,9 @@ enum LogFormatEnum: string
     /** JSON lines of the access log of Caddy or FrankenPHP, among the other lines of the server: one handled request each. */
     case Caddy = 'caddy';
 
+    /** Lines of the access log of nginx or Apache that start as the combined format does: one handled request each. */
+    case Combined = 'combined';
+
     /**
      * The format a source names in its config, where access still names caddy, as it did in 0.1.
      */
@@ -32,16 +36,20 @@ enum LogFormatEnum: string
     {
         return match ($this) {
             self::Monolog => true,
-            self::Console, self::Caddy => false,
+            self::Console, self::Caddy, self::Combined => false,
         };
     }
 
-    public function implementation(): LogFormat
+    /**
+     * @param  DurationUnitEnum|null  $durationUnit  The unit of the time the server took that ends each combined line, if it writes one.
+     */
+    public function implementation(?DurationUnitEnum $durationUnit = null): LogFormat
     {
         return match ($this) {
             self::Monolog => new MonologFormat,
             self::Console => new ConsoleFormat,
             self::Caddy => new CaddyFormat,
+            self::Combined => new CombinedFormat($durationUnit),
         };
     }
 }

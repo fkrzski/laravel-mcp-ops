@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Fkrzski\LaravelMcpOps\Enums\Logs\DurationUnitEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogFormatEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\LogRotationEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogConfigException;
 use Fkrzski\LaravelMcpOps\Support\Logs\CaddyFormat;
+use Fkrzski\LaravelMcpOps\Support\Logs\CombinedFormat;
 use Fkrzski\LaravelMcpOps\Support\Logs\ConsoleFormat;
 use Fkrzski\LaravelMcpOps\Support\Logs\MonologFormat;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
@@ -31,21 +33,27 @@ it('reads a source from its config', function (array $config, LogSource $source)
     'a single file' => [['format' => 'console', 'path' => '/var/log/app.log', 'rotation' => null], new LogSource('app', LogFormatEnum::Console, '/var/log/app.log')],
     'an access log' => [['format' => 'caddy', 'path' => '/var/log/server.log', 'backups' => 5], new LogSource('app', LogFormatEnum::Caddy, '/var/log/server.log', backups: 5)],
     'caddy by its name of 0.1' => [['format' => 'access', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'], new LogSource('app', LogFormatEnum::Caddy, '/var/log/caddy.log', LogRotationEnum::Caddy)],
+    'combined with the unit of its durations' => [['format' => 'combined', 'path' => '/var/log/nginx/access.log', 'backups' => 14, 'duration_unit' => 'ms'], new LogSource('app', LogFormatEnum::Combined, '/var/log/nginx/access.log', backups: 14, durationUnit: DurationUnitEnum::Milliseconds)],
+    'combined without durations' => [['format' => 'combined', 'path' => '/var/log/nginx/access.log', 'duration_unit' => null], new LogSource('app', LogFormatEnum::Combined, '/var/log/nginx/access.log')],
 ]);
 
 it('says which config key is wrong', function (array $config, string $message): void {
     expect(static fn (): LogSource => LogSource::fromConfig('app', $config))->toThrow(InvalidLogConfigException::class, $message);
 })->with([
-    'no format' => [['path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console or caddy.'],
-    'an unknown format' => [['format' => 'json', 'path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console or caddy.'],
-    'a format that is not text' => [['format' => 1, 'path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console or caddy.'],
+    'no format' => [['path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console, caddy or combined.'],
+    'an unknown format' => [['format' => 'json', 'path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console, caddy or combined.'],
+    'a format that is not text' => [['format' => 1, 'path' => '/var/log/app.log'], 'mcp-ops.sources.app.format must be monolog, console, caddy or combined.'],
     'no path' => [['format' => 'monolog'], 'mcp-ops.sources.app.path must be the full path of a log file.'],
     'an empty path' => [['format' => 'monolog', 'path' => ''], 'mcp-ops.sources.app.path must be the full path of a log file.'],
     'an unknown rotation' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'rotation' => 'weekly'], 'mcp-ops.sources.app.rotation must be daily, caddy or left out.'],
     'a rotation that is not text' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'rotation' => true], 'mcp-ops.sources.app.rotation must be daily, caddy or left out.'],
     'the rolls of Caddy in another format' => [['format' => 'console', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'], 'mcp-ops.sources.app.rotation can be caddy only in the caddy format.'],
+    'the rolls of Caddy in the combined format' => [['format' => 'combined', 'path' => '/var/log/access.log', 'rotation' => 'caddy'], 'mcp-ops.sources.app.rotation can be caddy only in the caddy format.'],
     'negative backups' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'backups' => -1], 'mcp-ops.sources.app.backups must be a whole number from 0 up.'],
     'backups that are not a number' => [['format' => 'monolog', 'path' => '/var/log/app.log', 'backups' => '5'], 'mcp-ops.sources.app.backups must be a whole number from 0 up.'],
+    'an unknown duration unit' => [['format' => 'combined', 'path' => '/var/log/access.log', 'duration_unit' => 'min'], 'mcp-ops.sources.app.duration_unit must be s, ms, us or left out.'],
+    'a duration unit that is not text' => [['format' => 'combined', 'path' => '/var/log/access.log', 'duration_unit' => 1_000], 'mcp-ops.sources.app.duration_unit must be s, ms, us or left out.'],
+    'a duration unit in another format' => [['format' => 'caddy', 'path' => '/var/log/caddy.log', 'duration_unit' => 's'], 'mcp-ops.sources.app.duration_unit can be set only in the combined format.'],
 ]);
 
 it('lists the days of the period a daily log holds, newest first, each as it is or gzipped', function (string $name, string $extension): void {
@@ -180,6 +188,7 @@ it('tells which formats carry a level', function (LogFormatEnum $format, bool $h
     'monolog' => [LogFormatEnum::Monolog, true],
     'console' => [LogFormatEnum::Console, false],
     'caddy' => [LogFormatEnum::Caddy, false],
+    'combined' => [LogFormatEnum::Combined, false],
 ]);
 
 it('reads each format through its implementation', function (LogFormatEnum $format, string $implementation): void {
@@ -188,4 +197,9 @@ it('reads each format through its implementation', function (LogFormatEnum $form
     'monolog' => [LogFormatEnum::Monolog, MonologFormat::class],
     'console' => [LogFormatEnum::Console, ConsoleFormat::class],
     'caddy' => [LogFormatEnum::Caddy, CaddyFormat::class],
+    'combined' => [LogFormatEnum::Combined, CombinedFormat::class],
 ]);
+
+it('reads its lines in its format, with the unit of the time the server took', function (): void {
+    expect(new LogSource('nginx', LogFormatEnum::Combined, '/var/log/nginx/access.log', durationUnit: DurationUnitEnum::Microseconds)->logFormat())->toEqual(new CombinedFormat(DurationUnitEnum::Microseconds));
+});

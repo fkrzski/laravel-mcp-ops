@@ -26,7 +26,7 @@ enum ToolEnum: string
     case Requests = 'requests';
 
     /**
-     * The formats of the log sources the tool reads. log-entries leaves caddy out: its lines hold the address, the headers and the query string of a request, so requests only counts them.
+     * The formats of the log sources the tool reads. log-entries leaves caddy and combined out: their lines hold the address, the headers and the query string of a request, so requests only counts them.
      *
      * @return list<LogFormatEnum>
      */
@@ -35,7 +35,7 @@ enum ToolEnum: string
         return match ($this) {
             self::LogEntries => [LogFormatEnum::Monolog, LogFormatEnum::Console],
             self::Exceptions => [LogFormatEnum::Monolog],
-            self::Requests => [LogFormatEnum::Caddy],
+            self::Requests => [LogFormatEnum::Caddy, LogFormatEnum::Combined],
             self::Schedule => [LogFormatEnum::Console],
             self::Health, self::Queues => [],
         };

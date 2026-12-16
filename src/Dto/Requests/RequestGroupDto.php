@@ -19,9 +19,9 @@ final readonly class RequestGroupDto
      * @param  int  $requests  Every request of the group, whatever its status.
      * @param  array{'2xx': int, '3xx': int, '4xx': int, '5xx': int}  $statuses  The requests by the class of their status; other statuses only count in requests.
      * @param  array<int, int>  $errorStatuses  The requests from status 400 by their exact status, lowest first; a status without any is left out.
-     * @param  float  $p50Ms  The time the server took to answer half of the requests in, in milliseconds by the nearest rank.
-     * @param  float  $p95Ms  The time it took to answer 95% of them in.
-     * @param  float  $maxMs  The time of the slowest one.
+     * @param  float|null  $p50Ms  The time the server took to answer half of the requests the log gives a time for in, in milliseconds by the nearest rank; null when it gives none.
+     * @param  float|null  $p95Ms  The time it took to answer 95% of them in.
+     * @param  float|null  $maxMs  The time of the slowest one.
      * @param  int|null  $p50Bytes  The size of the response body half of the requests the log gives a size for stay within, in bytes by the nearest rank; null when it gives none.
      * @param  int|null  $maxBytes  The size of the largest one.
      */
@@ -33,9 +33,9 @@ final readonly class RequestGroupDto
         public int $requests,
         public array $statuses,
         public array $errorStatuses,
-        public float $p50Ms,
-        public float $p95Ms,
-        public float $maxMs,
+        public ?float $p50Ms,
+        public ?float $p95Ms,
+        public ?float $maxMs,
         public ?int $p50Bytes,
         public ?int $maxBytes,
     ) {}
