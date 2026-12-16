@@ -584,7 +584,8 @@ function damagedGzip(): string
 {
     $gzip = (string) gzencode(implode('', array_map(static fn (int $line): string => sprintf("  2026-11-04 10:00:00 App\\Jobs\\SendMailJob %s DONE\n", md5((string) $line)), range(0, 999))));
 
-    return substr($gzip, 0, 100).str_repeat("\0", 500).substr($gzip, 600);
+    // Zeros right after the 10 bytes of the header leave no block that inflates, on any zlib.
+    return substr($gzip, 0, 10).str_repeat("\0", 500).substr($gzip, 510);
 }
 
 it('reads a gzipped backup as the backup it was, and the oldest day from the first lines of one', function (): void {
