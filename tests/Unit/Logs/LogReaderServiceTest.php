@@ -643,6 +643,19 @@ it('reads a gzipped file only while it inflates to scan_bytes at most, back to t
     'inflating to a byte more' => [-1, [], '2026-11-04 23:59:59'],
 ]);
 
+it('leaves the oldest day out while the oldest file is a damaged gzip file', function (): void {
+    File::put($this->logDirectory.'/horizon.log.1.gz', damagedGzip());
+    writeLogFile($this->logDirectory, 'horizon.log', [
+        "  2026-11-04 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n",
+        "  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n",
+    ]);
+
+    [$records, $read] = readLogRecords($this->horizon, from: '2026-11-05');
+
+    expect(logRecordTimes($records))->toBe(['2026-11-05 10:00:00'])
+        ->and($read->oldestDay)->toBeNull();
+});
+
 it('says a gzipped file needs the zlib extension of PHP', function (): void {
     writeGzippedLogFile($this->logDirectory, 'horizon.log.1.gz', ["  2026-11-04 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
     writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);

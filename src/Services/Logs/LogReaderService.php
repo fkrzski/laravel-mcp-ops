@@ -72,13 +72,26 @@ final readonly class LogReaderService
     }
 
     /**
-     * The day of the first timestamp in the oldest file of the source, or null while that file has none.
+     * The day of the first timestamp in the oldest file of the source, or in the first READ_BYTES of a gzipped one; null while it has none or cannot be inflated.
      *
      * @throws UnreadableLogException
      */
     private function oldestDay(LogSource $source): ?string
     {
-        [$handle] = $this->open($source, $source->oldestFile() ?? throw UnreadableLogException::missing($source));
+        $file = $source->oldestFile() ?? throw UnreadableLogException::missing($source);
+        [$handle] = $this->open($source, $file);
+
+        // At a damaged gzip file fgets reads nothing forever on PHP 8.5 and throws on 8.6, where fread fails alike.
+        if (str_ends_with($file, '.gz')) {
+            $start = $handle->fread(self::READ_BYTES);
+
+            if ($start === false) {
+                return null;
+            }
+
+            $handle = new SplTempFileObject;
+            $handle->fwrite($start);
+        }
 
         return $this->datedLine($source->format->implementation(), $handle, 0)['day'] ?? null;
     }
@@ -210,12 +223,6 @@ final readonly class LogReaderService
         while (! $handle->eof()) {
             $start = (int) $handle->ftell();
             $line = $handle->fgets();
-
-            // A damaged gzip file reads as nothing without ever reaching its end.
-            if ($line === '') {
-                return null;
-            }
-
             $day = $format->day($line);
 
             if ($day !== null) {
