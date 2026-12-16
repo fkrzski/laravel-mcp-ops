@@ -28,7 +28,7 @@ use Symfony\Component\HttpFoundation\Exception\RequestExceptionInterface;
 final readonly class RequestGroupService
 {
     /** Filled with the MB counting reads at most; one literal, so no sentence of it can go missing. */
-    private const string NOTE = 'Requests of the period the web server logged, one group per route of this application and request method. The router matches a request by its method and path alone, so a route limited to a domain or to HTTPS never takes one. The requests no route takes are split by status: unrouted below_400 holds mostly the files of public/, which the web server serves without PHP, and from_400 mostly the 404 and 405 of paths that do not exist, such as scanners probe. statuses counts the requests by the class of their status; any other status, such as 101, only counts in requests. errorStatuses counts the ones from 400 by their exact status, so a 500 stands apart from a 502 or 504. p50Ms, p95Ms and maxMs are the times the web server took to answer, in milliseconds, over every request of the group that was read, p50 and p95 by the nearest rank. p50Bytes and maxBytes are the sizes of the response bodies, in bytes, over the requests the log gives a size for, and null when it gives none. Days are those of the time each request was logged, in the timezone of this application. Groups that tie keep the one requested last first. No address, header or query string of a request leaves the application: a group names only its method and the URI and name of its route. Counting reads the whole period but stops after %s of log: then meta.incomplete is true and the numbers leave out everything older than meta.readBackTo, so ask for fewer days.';
+    private const string NOTE = 'Requests of the period the web server logged, one group per route of this application and request method. The router matches a request by its method and path alone, so a route limited to a domain or to HTTPS never takes one. The requests no route takes are split by status: unrouted below_400 holds mostly the files of public/, which the web server serves without PHP, and from_400 mostly the 404 and 405 of paths that do not exist, such as scanners probe. statuses counts the requests by the class of their status; any other status, such as 101, only counts in requests. errorStatuses counts the ones from 400 by their exact status, so a 500 stands apart from a 502 or 504. p50Ms, p95Ms and maxMs are the times the web server took to answer, in milliseconds, over the requests the log gives a time for, p50 and p95 by the nearest rank, and null when it gives none. p50Bytes and maxBytes are the sizes of the response bodies, in bytes, over the requests the log gives a size for, and null when it gives none. Days are those of the time each request was logged, in the timezone of this application. Groups that tie keep the one requested last first. No address, header or query string of a request leaves the application: a group names only its method and the URI and name of its route. Counting reads the whole period but stops after %s of log: then meta.incomplete is true and the numbers leave out everything older than meta.readBackTo, so ask for fewer days.';
 
     private const array NO_STATUSES = ['2xx' => 0, '3xx' => 0, '4xx' => 0, '5xx' => 0];
 
@@ -49,18 +49,18 @@ final readonly class RequestGroupService
         /** @var array<string, Route|null> $routes The route of each method and URI read, as the same ones come back thousands of times. */
         $routes = [];
 
-        /** @var array<string, array{method: string|null, route: Route|null, unrouted: UnroutedGroupEnum|null, statuses: array{'2xx': int, '3xx': int, '4xx': int, '5xx': int}, errorStatuses: array<int, int>, durations: list<float>, sizes: list<int>}> $groups */
+        /** @var array<string, array{method: string|null, route: Route|null, unrouted: UnroutedGroupEnum|null, requests: int, statuses: array{'2xx': int, '3xx': int, '4xx': int, '5xx': int}, errorStatuses: array<int, int>, durations: list<float>, sizes: list<int>}> $groups */
         $groups = [];
 
         $read = $this->logReaderService->read($query->source, $query->period, null, function (HandledRequestDto $request) use ($routesByMethod, &$routes, &$groups): ReadStepEnum {
             $target = "{$request->method} {$request->uri}";
             $route = array_key_exists($target, $routes) ? $routes[$target] : ($routes[$target] = $this->route($routesByMethod, $request));
             [$key, $newGroup] = $this->newGroup($request, $route);
+            $groups[$key] ??= $newGroup;
+            $groups[$key]['requests']++;
 
-            if (isset($groups[$key])) {
+            if ($request->duration !== null) {
                 $groups[$key]['durations'][] = $request->duration;
-            } else {
-                $groups[$key] = $newGroup;
             }
 
             if ($request->size !== null) {
@@ -152,21 +152,21 @@ final readonly class RequestGroupService
     /**
      * The key of the group of the request, and the group as the request starts it: one per route and method, and two for the requests no route takes.
      *
-     * @return array{string, array{method: string|null, route: Route|null, unrouted: UnroutedGroupEnum|null, statuses: array{'2xx': int, '3xx': int, '4xx': int, '5xx': int}, errorStatuses: array<int, int>, durations: list<float>, sizes: list<int>}}
+     * @return array{string, array{method: string|null, route: Route|null, unrouted: UnroutedGroupEnum|null, requests: int, statuses: array{'2xx': int, '3xx': int, '4xx': int, '5xx': int}, errorStatuses: array<int, int>, durations: list<float>, sizes: list<int>}}
      */
     private function newGroup(HandledRequestDto $request, ?Route $route): array
     {
         if ($route instanceof Route) {
-            return ["{$request->method} {$route->uri()}", ['method' => $request->method, 'route' => $route, 'unrouted' => null, 'statuses' => self::NO_STATUSES, 'errorStatuses' => [], 'durations' => [$request->duration], 'sizes' => []]];
+            return ["{$request->method} {$route->uri()}", ['method' => $request->method, 'route' => $route, 'unrouted' => null, 'requests' => 0, 'statuses' => self::NO_STATUSES, 'errorStatuses' => [], 'durations' => [], 'sizes' => []]];
         }
 
         $unrouted = UnroutedGroupEnum::of($request->status);
 
-        return [$unrouted->value, ['method' => null, 'route' => null, 'unrouted' => $unrouted, 'statuses' => self::NO_STATUSES, 'errorStatuses' => [], 'durations' => [$request->duration], 'sizes' => []]];
+        return [$unrouted->value, ['method' => null, 'route' => null, 'unrouted' => $unrouted, 'requests' => 0, 'statuses' => self::NO_STATUSES, 'errorStatuses' => [], 'durations' => [], 'sizes' => []]];
     }
 
     /**
-     * @param  array{method: string|null, route: Route|null, unrouted: UnroutedGroupEnum|null, statuses: array{'2xx': int, '3xx': int, '4xx': int, '5xx': int}, errorStatuses: array<int, int>, durations: list<float>, sizes: list<int>}  $group
+     * @param  array{method: string|null, route: Route|null, unrouted: UnroutedGroupEnum|null, requests: int, statuses: array{'2xx': int, '3xx': int, '4xx': int, '5xx': int}, errorStatuses: array<int, int>, durations: list<float>, sizes: list<int>}  $group
      */
     private function group(array $group): RequestGroupDto
     {
@@ -182,13 +182,13 @@ final readonly class RequestGroupService
             route: $group['route']?->uri(),
             name: $group['route']?->getName(),
             unrouted: $group['unrouted'],
-            requests: count($durations),
+            requests: $group['requests'],
             statuses: $group['statuses'],
             errorStatuses: $errorStatuses,
-            p50Ms: $this->milliseconds($this->nearestRank($durations, 50)),
-            p95Ms: $this->milliseconds($this->nearestRank($durations, 95)),
+            p50Ms: $durations === [] ? null : $this->milliseconds($this->nearestRank($durations, 50)),
+            p95Ms: $durations === [] ? null : $this->milliseconds($this->nearestRank($durations, 95)),
             // The 100th percentile by the nearest rank is the slowest request, and the largest response.
-            maxMs: $this->milliseconds($this->nearestRank($durations, 100)),
+            maxMs: $durations === [] ? null : $this->milliseconds($this->nearestRank($durations, 100)),
             p50Bytes: $sizes === [] ? null : $this->nearestRank($sizes, 50),
             maxBytes: $sizes === [] ? null : $this->nearestRank($sizes, 100),
         );

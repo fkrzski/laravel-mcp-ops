@@ -19,21 +19,21 @@ beforeEach(function (): void {
     // A monolog log comes first, so the tool has to pick the first access log.
     config(['mcp-ops.sources' => [
         'app' => ['format' => 'monolog', 'path' => $this->logDirectory.'/laravel.log'],
-        'server' => ['format' => 'access', 'path' => $this->logDirectory.'/server.log', 'backups' => 1],
-        'proxy' => ['format' => 'access', 'path' => $this->logDirectory.'/proxy.log'],
+        'server' => ['format' => 'caddy', 'path' => $this->logDirectory.'/server.log', 'backups' => 1],
+        'proxy' => ['format' => 'caddy', 'path' => $this->logDirectory.'/proxy.log'],
     ]]);
 
     Route::get('users/{user}', static fn (): string => 'user')->name('users.show');
     Route::get('reports', static fn (): string => 'reports');
 
-    writeLogFile($this->logDirectory, 'server.log.1', [accessLogLine('2026-11-04 09:00:00', uri: '/reports', status: 500, duration: 9)]);
+    writeLogFile($this->logDirectory, 'server.log.1', [caddyLogLine('2026-11-04 09:00:00', uri: '/reports', status: 500, duration: 9)]);
     writeLogFile($this->logDirectory, 'server.log', [
-        accessLogLine('2026-11-05 09:00:00', uri: '/users/76561198000000001?tab=stats&token=SECRET123', duration: 0.2),
-        accessLogLine('2026-11-05 10:00:00', uri: '/reports', duration: 0.05),
-        accessLogLine('2026-11-05 10:01:00', uri: '/reports', duration: 0.05),
-        accessLogLine('2026-11-05 11:00:00', uri: '/wp-admin/install.php', status: 404, duration: 0.001),
+        caddyLogLine('2026-11-05 09:00:00', uri: '/users/76561198000000001?tab=stats&token=SECRET123', duration: 0.2),
+        caddyLogLine('2026-11-05 10:00:00', uri: '/reports', duration: 0.05),
+        caddyLogLine('2026-11-05 10:01:00', uri: '/reports', duration: 0.05),
+        caddyLogLine('2026-11-05 11:00:00', uri: '/wp-admin/install.php', status: 404, duration: 0.001),
     ]);
-    writeLogFile($this->logDirectory, 'proxy.log', [accessLogLine('2026-11-05 08:00:00', uri: '/proxied', status: 502)]);
+    writeLogFile($this->logDirectory, 'proxy.log', [caddyLogLine('2026-11-05 08:00:00', uri: '/proxied', status: 502)]);
 });
 
 afterEach(function (): void {
@@ -126,6 +126,16 @@ it('hides the tool from every user once switched off', function (): void {
 
     OpsServer::tools()->assertNotRegistered(RequestsTool::class);
     OpsServer::tool(RequestsTool::class)->assertNotRegistered();
+});
+
+it('groups a combined log of nginx, without times where its lines hold none', function (): void {
+    config(['mcp-ops.sources.edge' => ['format' => 'combined', 'path' => $this->logDirectory.'/access.log']]);
+    writeLogFile($this->logDirectory, 'access.log', [combinedLogLine('2026-11-05 09:30:00', uri: '/reports?token=SECRET123')]);
+
+    OpsServer::tool(RequestsTool::class, ['source' => 'edge'])
+        ->assertOk()
+        ->assertSee('"groups":[{"method":"GET","route":"reports","name":null,"unrouted":null,"requests":1,"statuses":{"2xx":1,"3xx":0,"4xx":0,"5xx":0},"errorStatuses":[],"p50Ms":null,"p95Ms":null,"maxMs":null,"p50Bytes":5120,"maxBytes":5120}]')
+        ->assertDontSee(['SECRET123', '203.0.113.7', 'jane', 'Mozilla']);
 });
 
 it('reads only the sources in its formats and hides itself without one', function (): void {

@@ -12,7 +12,7 @@ _Avoid_: log, file, channel
 A file Caddy's own output file rolled away from a log source, named by the time of the roll, which is the time of the newest record it can hold.
 
 **Format**:
-The shape of the lines of a log source: monolog, console or access.
+The shape of the lines of a log source: monolog, console, caddy or combined.
 _Avoid_: type, driver
 
 **Period**:

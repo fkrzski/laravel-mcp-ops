@@ -43,12 +43,12 @@ pest()->tia()
     ->defaultBranch('master');
 
 /**
- * Every tool of the package visible: an access source for requests, a schedule source and Horizon.
+ * Every tool of the package visible: a caddy source for requests, a schedule source and Horizon.
  */
 function showEveryTool(): void
 {
     config([
-        'mcp-ops.sources.server' => ['format' => 'access', 'path' => storage_path('logs/server.log')],
+        'mcp-ops.sources.server' => ['format' => 'caddy', 'path' => storage_path('logs/server.log')],
         'mcp-ops.schedule.source' => 'laravel',
     ]);
     fakeHorizon();
@@ -167,7 +167,7 @@ function exceptionLogCause(string $class, string $message, string $thrownAt, arr
  *
  * @param  array<string, mixed>  $changes  Fields to set by their dot path, or to leave out with null.
  */
-function accessLogLine(string $time, string $method = 'GET', string $uri = '/', int $status = 200, float $duration = 0.012_34, array $changes = []): string
+function caddyLogLine(string $time, string $method = 'GET', string $uri = '/', int $status = 200, float $duration = 0.012_34, array $changes = []): string
 {
     $entry = [
         'level' => 'info',
@@ -197,6 +197,16 @@ function accessLogLine(string $time, string $method = 'GET', string $uri = '/', 
     }
 
     return json_encode($entry, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)."\n";
+}
+
+/**
+ * A request as nginx writes it in the combined format, with the address, the user, the referer and the user agent none of the tools may return.
+ *
+ * @param  string  $after  Fields the server writes after the user agent, such as the time it took.
+ */
+function combinedLogLine(string $time, string $method = 'GET', string $uri = '/', int $status = 200, string $size = '5120', string $after = ''): string
+{
+    return '203.0.113.7 - jane ['.CarbonImmutable::parse($time)->format('d/M/Y:H:i:s O')."] \"{$method} {$uri} HTTP/2.0\" {$status} {$size} \"https://jane.example.org/profile\" \"Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/145.0\"{$after}\n";
 }
 
 /**

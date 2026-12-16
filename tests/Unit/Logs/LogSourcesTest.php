@@ -12,7 +12,7 @@ mutates(LogSources::class);
 
 it('keeps the sources in their configured order', function (): void {
     $sources = LogSources::fromConfig([
-        'server' => ['format' => 'access', 'path' => '/var/log/server.log', 'backups' => 5],
+        'server' => ['format' => 'caddy', 'path' => '/var/log/server.log', 'backups' => 5],
         'laravel' => ['format' => 'monolog', 'path' => '/var/log/laravel.log', 'rotation' => 'daily'],
         'cron' => ['format' => 'console', 'path' => '/var/log/cron.log'],
     ]);

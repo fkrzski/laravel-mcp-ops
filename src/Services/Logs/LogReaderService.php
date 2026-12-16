@@ -41,7 +41,7 @@ final readonly class LogReaderService
      * @template TFormat of LogFormatEnum
      *
      * @param  LogSource<TFormat>  $source
-     * @param  Closure((TFormat is LogFormatEnum::Monolog ? MonologRecordDto : (TFormat is LogFormatEnum::Console ? ConsoleLineDto : (TFormat is LogFormatEnum::Access ? HandledRequestDto : never)))): ReadStepEnum  $onRecord
+     * @param  Closure((TFormat is LogFormatEnum::Monolog ? MonologRecordDto : (TFormat is LogFormatEnum::Console ? ConsoleLineDto : (TFormat is LogFormatEnum::Caddy|LogFormatEnum::Combined ? HandledRequestDto : never)))): ReadStepEnum  $onRecord
      *
      * @throws InvalidLogCursorException
      * @throws UnreadableLogException
@@ -93,7 +93,7 @@ final readonly class LogReaderService
             $handle->fwrite($start);
         }
 
-        return $this->datedLine($source->format->implementation(), $handle, 0)['day'] ?? null;
+        return $this->datedLine($source->logFormat(), $handle, 0)['day'] ?? null;
     }
 
     /**
@@ -104,14 +104,14 @@ final readonly class LogReaderService
      * @param  LogSource<TFormat>  $source
      * @param  CarbonImmutable  $from  The start of a day.
      * @param  CarbonImmutable  $until  The start of a day, read whole.
-     * @return Generator<array{int, int, int}, (TFormat is LogFormatEnum::Monolog ? MonologRecordDto : (TFormat is LogFormatEnum::Console ? ConsoleLineDto : (TFormat is LogFormatEnum::Access ? HandledRequestDto : never))), mixed, array{LogCursor|null, string|null}> It returns where to read on, if anywhere, and how far back it read once it stopped early, both null otherwise.
+     * @return Generator<array{int, int, int}, (TFormat is LogFormatEnum::Monolog ? MonologRecordDto : (TFormat is LogFormatEnum::Console ? ConsoleLineDto : (TFormat is LogFormatEnum::Caddy|LogFormatEnum::Combined ? HandledRequestDto : never))), mixed, array{LogCursor|null, string|null}> It returns where to read on, if anywhere, and how far back it read once it stopped early, both null otherwise.
      *
      * @throws InvalidLogCursorException
      * @throws UnreadableLogException
      */
     private function records(LogSource $source, CarbonImmutable $from, CarbonImmutable $until, ?LogCursor $cursor): Generator
     {
-        $format = $source->format->implementation();
+        $format = $source->logFormat();
         $files = $source->periodFiles($from, $until);
         $first = $cursor instanceof LogCursor ? $this->cursorFile($source, $files, $cursor->inode) : 0;
         $before = $cursor?->before;

@@ -321,7 +321,7 @@ it('tells what the files of each log source take on disk, the gzipped ones compr
     config(['mcp-ops.sources' => [
         'laravel' => ['format' => 'monolog', 'path' => $this->directory.'/laravel.log', 'rotation' => 'daily'],
         'horizon' => ['format' => 'console', 'path' => $this->directory.'/horizon.log', 'backups' => 2],
-        'server' => ['format' => 'access', 'path' => $this->directory.'/server.log', 'rotation' => 'caddy'],
+        'server' => ['format' => 'caddy', 'path' => $this->directory.'/server.log', 'rotation' => 'caddy'],
         'cron' => ['format' => 'console', 'path' => $this->directory.'/cron.log'],
     ]]);
     File::put($this->directory.'/laravel-2026-11-04.log', str_repeat('a', 100));

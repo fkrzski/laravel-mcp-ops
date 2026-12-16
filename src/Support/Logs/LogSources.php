@@ -54,7 +54,7 @@ final readonly class LogSources
     /**
      * The sources in the formats the tool reads.
      *
-     * @return ($tool is ToolEnum::LogEntries ? ToolLogSources<LogFormatEnum::Monolog|LogFormatEnum::Console> : ($tool is ToolEnum::Exceptions ? ToolLogSources<LogFormatEnum::Monolog> : ($tool is ToolEnum::Requests ? ToolLogSources<LogFormatEnum::Access> : ($tool is ToolEnum::Schedule ? ToolLogSources<LogFormatEnum::Console> : ToolLogSources<never>))))
+     * @return ($tool is ToolEnum::LogEntries ? ToolLogSources<LogFormatEnum::Monolog|LogFormatEnum::Console> : ($tool is ToolEnum::Exceptions ? ToolLogSources<LogFormatEnum::Monolog> : ($tool is ToolEnum::Requests ? ToolLogSources<LogFormatEnum::Caddy|LogFormatEnum::Combined> : ($tool is ToolEnum::Schedule ? ToolLogSources<LogFormatEnum::Console> : ToolLogSources<never>))))
      */
     public function for(ToolEnum $tool): ToolLogSources
     {

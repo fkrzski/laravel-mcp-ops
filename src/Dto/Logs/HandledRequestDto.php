@@ -15,7 +15,7 @@ final readonly class HandledRequestDto
      * @param  string  $method  Upper case, as Laravel routes it.
      * @param  string  $uri  The request URI without its query string, as the client sent it.
      * @param  int  $status  The status the server answered with.
-     * @param  float  $duration  How long the server took to answer, in seconds.
+     * @param  float|null  $duration  How long the server took to answer, in seconds; null when the log gives none.
      * @param  int|null  $size  The bytes of the response body the server sent; null when the log gives none.
      */
     public function __construct(
@@ -24,7 +24,7 @@ final readonly class HandledRequestDto
         public string $method,
         public string $uri,
         public int $status,
-        public float $duration,
+        public ?float $duration,
         public ?int $size,
     ) {}
 }

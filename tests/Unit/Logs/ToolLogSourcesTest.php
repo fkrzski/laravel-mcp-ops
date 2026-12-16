@@ -17,12 +17,13 @@ mutates(ToolLogSources::class, ToolEnum::class);
 function toolLogSources(ToolEnum $tool): ToolLogSources
 {
     return LogSources::fromConfig([
-        'server' => ['format' => 'access', 'path' => '/var/log/server.log'],
+        'server' => ['format' => 'caddy', 'path' => '/var/log/server.log'],
         'horizon' => ['format' => 'console', 'path' => '/var/log/horizon.log'],
         'laravel' => ['format' => 'monolog', 'path' => '/var/log/laravel.log'],
         'cron' => ['format' => 'console', 'path' => '/var/log/cron.log', 'backups' => 2],
         'audit' => ['format' => 'monolog', 'path' => '/var/log/audit.log'],
-        'proxy' => ['format' => 'access', 'path' => '/var/log/proxy.log'],
+        'proxy' => ['format' => 'caddy', 'path' => '/var/log/proxy.log'],
+        'edge' => ['format' => 'combined', 'path' => '/var/log/nginx/access.log'],
     ])->for($tool);
 }
 
@@ -34,7 +35,7 @@ it('offers a tool the sources in its formats, in their configured order, the fir
 })->with([
     'log-entries, which leaves the access logs out' => [ToolEnum::LogEntries, ['horizon', 'laravel', 'cron', 'audit']],
     'exceptions' => [ToolEnum::Exceptions, ['laravel', 'audit']],
-    'requests' => [ToolEnum::Requests, ['server', 'proxy']],
+    'requests' => [ToolEnum::Requests, ['server', 'proxy', 'edge']],
     'schedule' => [ToolEnum::Schedule, ['horizon', 'cron']],
 ]);
 
@@ -61,7 +62,7 @@ it('refuses a source the tool does not read', function (ToolEnum $tool, string $
 ]);
 
 it('has no default while no source is in a format the tool reads', function (): void {
-    $sources = LogSources::fromConfig(['server' => ['format' => 'access', 'path' => '/var/log/server.log']])->for(ToolEnum::Exceptions);
+    $sources = LogSources::fromConfig(['server' => ['format' => 'caddy', 'path' => '/var/log/server.log']])->for(ToolEnum::Exceptions);
 
     expect($sources->names())->toBeEmpty()
         ->and(static fn (): LogSource => $sources->default())->toThrow(InvalidLogConfigException::class, 'mcp-ops.sources holds no source in the monolog format, which exceptions reads.');

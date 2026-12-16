@@ -18,7 +18,7 @@ beforeEach(function (): void {
 
     // An access log comes first, so the tool has to pick the first log it reads.
     config(['mcp-ops.sources' => [
-        'server' => ['format' => 'access', 'path' => $this->logDirectory.'/server.log'],
+        'server' => ['format' => 'caddy', 'path' => $this->logDirectory.'/server.log'],
         'app' => ['format' => 'monolog', 'path' => $this->logDirectory.'/laravel.log', 'rotation' => 'daily'],
         'worker' => ['format' => 'console', 'path' => $this->logDirectory.'/worker.log', 'backups' => 2],
     ]]);
@@ -29,7 +29,7 @@ beforeEach(function (): void {
         monologLogRecord('2026-11-05 11:00:00', 'ERROR', 'GET https://api.example.com/users?token=SECRET123 timed out'),
     ]);
     writeLogFile($this->logDirectory, 'worker.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s FAIL\n"]);
-    writeLogFile($this->logDirectory, 'server.log', [accessLogLine('2026-11-05 10:00:00', uri: '/users?token=SECRET456')]);
+    writeLogFile($this->logDirectory, 'server.log', [caddyLogLine('2026-11-05 10:00:00', uri: '/users?token=SECRET456')]);
 });
 
 afterEach(function (): void {
@@ -138,7 +138,7 @@ it('hides the tool from every user once switched off', function (): void {
 it('reads only the sources in its formats and hides itself without one', function (): void {
     OpsServer::tool(LogEntriesTool::class, ['source' => 'server'])->assertHasErrors(['The selected source is invalid.']);
 
-    config(['mcp-ops.sources' => ['server' => ['format' => 'access', 'path' => $this->logDirectory.'/server.log']]]);
+    config(['mcp-ops.sources' => ['server' => ['format' => 'caddy', 'path' => $this->logDirectory.'/server.log']]]);
 
     OpsServer::tools()->assertNotRegistered(LogEntriesTool::class);
     OpsServer::tool(LogEntriesTool::class)->assertNotRegistered();

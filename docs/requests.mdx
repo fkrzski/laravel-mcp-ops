@@ -1,18 +1,19 @@
 ---
 title: Requests
-description: How requests groups the access log of Caddy or FrankenPHP by route, with statuses, p50, p95 and slowest times and response sizes.
+description: How requests groups the access log of Caddy, FrankenPHP, nginx or Apache by route, with statuses, p50, p95 and slowest times and sizes.
 ---
 
 `requests` counts the requests your web server answered over a period, from its access log, the way the
-routes view of a monitoring tool does. Point a source in the `access` format at the log Caddy or
-FrankenPHP writes. `octane:frankenphp` writes it to its output only with `--log-level`, so let your
-process manager keep that output in a file:
+routes view of a monitoring tool does. Point a source in the `caddy` format at the log Caddy or
+FrankenPHP writes, or one in the `combined` format at the log of [nginx or Apache](#nginx-and-apache).
+`octane:frankenphp` writes its log to its output only with `--log-level`, so let your process manager
+keep that output in a file:
 
 ```php title="config/mcp-ops.php"
 'sources' => [
     // ...
     // octane:frankenphp --log-level=INFO, its output kept by supervisor in server.log with 5 backups.
-    'server' => ['format' => 'access', 'path' => storage_path('logs/server.log'), 'backups' => 5],
+    'server' => ['format' => 'caddy', 'path' => storage_path('logs/server.log'), 'backups' => 5],
 ],
 ```
 
@@ -25,7 +26,7 @@ rolls next to `path` are read after it, newest first:
 ```php title="config/mcp-ops.php"
 'sources' => [
     // ...
-    'caddy' => ['format' => 'access', 'path' => '/var/log/caddy/access.log', 'rotation' => 'caddy'],
+    'caddy' => ['format' => 'caddy', 'path' => '/var/log/caddy/access.log', 'rotation' => 'caddy'],
 ],
 ```
 
@@ -33,14 +34,60 @@ A roll is opened only when it can hold a day of the period, so reading a day of 
 the rolls that can hold it. Rolls compressed with `roll_compression zstd`, or named by a
 `backup_time_format` of your own, are not read.
 
+## nginx and Apache
+
+nginx writes the `combined` format by default, and so does Apache on Debian and Ubuntu. Point a source
+in the `combined` format at the log, with `backups` for the copies logrotate keeps:
+
+```php title="config/mcp-ops.php"
+'sources' => [
+    // ...
+    'nginx' => ['format' => 'combined', 'path' => '/var/log/nginx/access.log', 'backups' => 14, 'duration_unit' => 's'],
+],
+```
+
+`combined` holds no time per request, so p50, p95 and the slowest stay `null` until the server writes
+one as the last field of each line and `duration_unit` names its unit: `s` for nginx's `$request_time`
+and Apache's `%T`, `ms` for `%{ms}T`, `us` for `%D`.
+
+<Tabs syncKey="web-server">
+<TabItem label="nginx">
+
+```nginx title="/etc/nginx/nginx.conf"
+log_format timed '$remote_addr - $remote_user [$time_local] "$request" '
+                 '$status $body_bytes_sent "$http_referer" "$http_user_agent" $request_time';
+access_log /var/log/nginx/access.log timed;
+```
+
+</TabItem>
+<TabItem label="Apache">
+
+```apache title="/etc/apache2/sites-available/000-default.conf"
+LogFormat "%h %l %u %t \"%r\" %>s %O \"%{Referer}i\" \"%{User-Agent}i\" %D" timed
+CustomLog ${APACHE_LOG_DIR}/access.log timed
+```
+
+</TabItem>
+</Tabs>
+
+Apache on Debian and Ubuntu logs `%O` as the size, the bytes sent with the headers, where nginx and
+Apache built from source log the body alone. `vhost_combined`, which puts the virtual host before the
+address, is not read, as one file holds the requests of every site, and neither is a format of your own
+that starts otherwise.
+
 ## Reading the log
 
-- Only the `handled request` entries of Caddy's access logger (`http.log.access` and the loggers under
-  it) count. The other lines of the server in the same file are skipped.
+- In the `caddy` format, only the `handled request` entries of Caddy's access logger
+  (`http.log.access` and the loggers under it) count. The other lines of the server in the same file
+  are skipped.
 - Each entry gives its `ts`, `request.method`, `request.uri` without its query string, `status`,
   `duration` and `size`, as Caddy's JSON encoder writes them by default, with `ts` and `duration` in
   seconds and `size` in bytes of the response body. An entry without `size` counts in everything but the
   sizes.
+- In the `combined` format, each line gives its time, read with the offset it carries, the method and
+  path of its request line without the query string, the status and the size, `-` for none. The fields
+  after the size are passed over, so `common`, nginx's `main` and Apache's `combinedio` read too. A line
+  whose request line is no method, path and protocol, such as the `"-"` of a timeout, is skipped.
 - The router of your app matches each method and path, once per pair in a call, without binding the
   route it finds. A route limited to a domain or to HTTPS never matches, as the host and the scheme are
   not read.
@@ -51,7 +98,8 @@ the rolls that can hold it. Rolls compressed with `roll_compression zstd`, or na
 ## Groups
 
 Each group gives its method, the URI and name of its route, the requests by `2xx`, `3xx`, `4xx` and
-`5xx`, and the p50, p95 and slowest time of all its requests read, in milliseconds:
+`5xx`, and the p50, p95 and slowest time of the requests the log gives a time for, in milliseconds,
+`null` when it gives none:
 
 - `errorStatuses` counts the ones from 400 by their exact status, so a 500 stands apart from a 502 or 504,
 - `p50Bytes` and `maxBytes` give the p50 and largest response size, `null` when no entry of the group
@@ -62,6 +110,6 @@ Counting reads the whole period, so it stops after `scan_bytes` of log, and `met
 `meta.readBackTo` then tell how far back it got.
 
 <Aside title="Nothing about the client">
-The address, the headers and the query string of a request never leave your server, not even in an
-error. `log-entries` does not read an access log either, as its lines hold them.
+The address, the user, the headers and the query string of a request never leave your server, not even
+in an error. `log-entries` does not read an access log either, as its lines hold them.
 </Aside>

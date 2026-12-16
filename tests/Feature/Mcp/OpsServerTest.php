@@ -27,7 +27,7 @@ it('answers initialize with the version of the package Composer installed', func
 
 it('offers every tool', function (): void {
     config([
-        'mcp-ops.sources.server' => ['format' => 'access', 'path' => storage_path('logs/server.log')],
+        'mcp-ops.sources.server' => ['format' => 'caddy', 'path' => storage_path('logs/server.log')],
         'mcp-ops.schedule.source' => 'laravel',
     ]);
     fakeHorizon();
