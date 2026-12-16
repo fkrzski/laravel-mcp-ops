@@ -12,10 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `rotation` `caddy` (`LogSource`) reads, after `path`, the files Caddy's own `output file` rolls next to it, newest first, and opens only those that can hold a day of the period ([#11](https://github.com/fkrzski/laravel-mcp-ops/issues/11)).
 - `LogReaderService` reads a gzipped file of a source as the file it was, such as `path.N.gz` as `path.N`, and ends the read as incomplete at one that inflates to more than `scan_bytes`. It needs `ext-zlib`, now in `suggest` ([#11](https://github.com/fkrzski/laravel-mcp-ops/issues/11)).
 - `health` (`HealthTool`) counts the rolls of Caddy and the gzipped files of each source in `disk.logs`, at what they take on disk ([#11](https://github.com/fkrzski/laravel-mcp-ops/issues/11)).
+- The `combined` format (`CombinedFormat`) reads the access log of nginx or Apache for `requests`, and with it `common`, nginx's `main` and Apache's `combinedio`, which start as it does. `duration_unit` (`s`, `ms` or `us`) names the unit of the time the server took that ends each line, without which its requests have no times ([#17](https://github.com/fkrzski/laravel-mcp-ops/issues/17)).
 
 ### Changed
 
 - **BC break.** `LogSource` takes a `LogRotationEnum` as `rotation` in place of `daily`, and `fileNames()` is `periodFiles()`, which lists only the files that exist. Code that builds a `LogSource` itself rather than through `mcp-ops.sources` must pass `rotation` ([#11](https://github.com/fkrzski/laravel-mcp-ops/issues/11)).
+- **BC break.** The `access` format is `caddy`, and `LogFormatEnum::Access` is `LogFormatEnum::Caddy`. `access` in `mcp-ops.sources` still reads as `caddy`, so only code that names the case must update ([#17](https://github.com/fkrzski/laravel-mcp-ops/issues/17)).
+- `requests` (`RequestsTool`) answers `p50Ms`, `p95Ms` and `maxMs` with `null` for a group the log gives no time for, as `HandledRequestDto::duration` is then `null` ([#17](https://github.com/fkrzski/laravel-mcp-ops/issues/17)).
 
 ## [0.1.2] - 2026-12-13
 
