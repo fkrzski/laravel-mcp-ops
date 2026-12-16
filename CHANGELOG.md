@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
 ### Added
 
 - `rotation` `caddy` (`LogSource`) reads, after `path`, the files Caddy's own `output file` rolls next to it, newest first, and opens only those that can hold a day of the period ([#11](https://github.com/fkrzski/laravel-mcp-ops/issues/11)).
@@ -54,7 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mcp-ops.ability` limits the tools to a Gate ability, `mcp-ops.tools` turns single tools off and `mcp-ops.limits` caps the size of every answer.
 - `mcp-ops:install` publishes `config/mcp-ops.php`, and `php artisan about` shows what the package sees in an `Mcp Ops` section.
 
-[Unreleased]: https://github.com/fkrzski/laravel-mcp-ops/compare/0.1.2...HEAD
+[Unreleased]: https://github.com/fkrzski/laravel-mcp-ops/compare/0.2.0...HEAD
+[0.2.0]: https://github.com/fkrzski/laravel-mcp-ops/compare/0.1.2...0.2.0
 [0.1.2]: https://github.com/fkrzski/laravel-mcp-ops/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/fkrzski/laravel-mcp-ops/compare/0.1.0...0.1.1
 [0.1.0]: https://github.com/fkrzski/laravel-mcp-ops/releases/tag/0.1.0
