@@ -148,6 +148,8 @@ A tool returns these as an error the agent reads, and goes on answering the next
 | `No log file of {name} exists yet. Check mcp-ops.sources.{name}.path.` | The source holds no file. |
 | `The application may not read {file} of {name}. Check the file permissions or mcp-ops.sources.{name}.path.` | A file of the source is unreadable. |
 | `{file} got shorter while it was read, through copytruncate or a truncation. Read it again.` | A file of the source was truncated during the read. |
+| `Reading {file} of {name}, which is gzipped, needs the zlib extension of PHP.` | A gzipped file without `ext-zlib`. |
+| `{file} of {name} is a damaged gzip file, which cannot be inflated.` | A gzipped file of the source is corrupt. |
 | `The period cannot start after it ends.` | `from` is after `until`. |
 | `{name} lines carry no level. Filter them with phrase instead, e.g. FAIL.` | `level` with a `console` source. |
 | `The cursor is not a nextCursor of this tool. Start again without it.` | A malformed `cursor`. |
@@ -165,5 +167,6 @@ naming the key to fix:
 | `mcp-ops.sources.{name} must be an array with a format and a path.` | A source is not an array. |
 | `mcp-ops.sources.{name}.format must be monolog, console or access.` | A missing or unknown `format`. |
 | `mcp-ops.sources.{name}.path must be the full path of a log file.` | A missing or empty `path`. |
-| `mcp-ops.sources.{name}.rotation must be daily or left out.` | An unknown `rotation`. |
+| `mcp-ops.sources.{name}.rotation must be daily, caddy or left out.` | An unknown `rotation`. |
+| `mcp-ops.sources.{name}.rotation can be caddy only in the access format.` | `caddy` for a `monolog` or `console` source. |
 | `mcp-ops.sources.{name}.backups must be a whole number from 0 up.` | A negative or non-integer `backups`. |
