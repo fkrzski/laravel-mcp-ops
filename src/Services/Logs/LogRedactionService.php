@@ -6,9 +6,6 @@ namespace Fkrzski\LaravelMcpOps\Services\Logs;
 
 use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
 
-/**
- * Masks secrets and personal data in log text, with the masks turned on in mcp-ops.masks and mcp-ops.custom_masks.
- */
 final readonly class LogRedactionService
 {
     /** @var array<string, string> */
@@ -96,9 +93,6 @@ final readonly class LogRedactionService
         return self::masked(preg_replace([self::KEY_VALUES, self::ROW_VALUES], '$1?', $text));
     }
 
-    /**
-     * A tag of a queued job, whose model tags, such as App\Models\User:42, carry the key of a model under the user_ids mask.
-     */
     public function redactTag(string $tag): string
     {
         $tag = $this->redact($tag);
@@ -152,9 +146,6 @@ final readonly class LogRedactionService
         return $text ?? '';
     }
 
-    /**
-     * The query with its literals and values replaced; the words of a value with spaces in it, such as a full name, leave one placeholder.
-     */
     private static function maskQuery(string $query): string
     {
         $masked = self::masked(preg_replace_callback(self::QUERY_TOKEN, static fn (array $token): string => str_starts_with($token[0], "'") ? "'?'" : '?', $query));

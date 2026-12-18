@@ -23,9 +23,6 @@ final readonly class MonologFormat implements LogFormat
         return $this->header($line)['day'] ?? null;
     }
 
-    /**
-     * Lines above the first header belong to no record and are skipped.
-     */
     public function records(iterable $lines): Generator
     {
         $recordLines = [];

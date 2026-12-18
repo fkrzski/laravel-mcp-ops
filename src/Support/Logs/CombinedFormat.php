@@ -32,9 +32,6 @@ final readonly class CombinedFormat implements LogFormat
         return $this->handledRequest($line)?->day;
     }
 
-    /**
-     * Lines above the first handled request are skipped.
-     */
     public function records(iterable $lines): Generator
     {
         $end = null;
@@ -51,9 +48,6 @@ final readonly class CombinedFormat implements LogFormat
         }
     }
 
-    /**
-     * A handled request dated in the timezone of the application from the offset its time carries; a size of - is none. A line whose request line is not a method, a path and a protocol, such as "-", is null.
-     */
     private function handledRequest(string $line): ?HandledRequestDto
     {
         if (preg_match(self::LINE, $line, $match) !== 1) {
@@ -71,9 +65,6 @@ final readonly class CombinedFormat implements LogFormat
         return new HandledRequestDto(date('Y-m-d', $timestamp), date('H:i:s', $timestamp), strtoupper($match['method']), explode('?', $match['uri'])[0], (int) $match['status'], $this->duration($match['rest']), $match['size'] === '-' ? null : (int) $match['size']);
     }
 
-    /**
-     * The last of the fields after the size in seconds, when the source names its unit and it is a number.
-     */
     private function duration(string $rest): ?float
     {
         if (! $this->durationUnit instanceof DurationUnitEnum || preg_match(self::DURATION, $rest, $match) !== 1) {

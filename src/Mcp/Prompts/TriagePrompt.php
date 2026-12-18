@@ -25,9 +25,6 @@ final class TriagePrompt extends Prompt
         private readonly ToolAccess $toolAccess,
     ) {}
 
-    /**
-     * Without health or exceptions there is nothing to start from, so the user does not see the prompt.
-     */
     public function shouldRegister(): bool
     {
         return $this->toolAccess->sees(ToolEnum::Health) || $this->toolAccess->sees(ToolEnum::Exceptions);

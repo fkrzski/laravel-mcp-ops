@@ -22,9 +22,6 @@ final readonly class ConsoleFormat implements LogFormat
         return preg_match(self::TIME, $line, $time) === 1 ? $time[1] : null;
     }
 
-    /**
-     * A line without a time waits until the line above it is read; empty lines and lines above the first time are skipped.
-     */
     public function records(iterable $lines): Generator
     {
         $waiting = [];

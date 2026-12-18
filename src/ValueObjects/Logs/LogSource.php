@@ -117,9 +117,6 @@ final readonly class LogSource
         };
     }
 
-    /**
-     * The file with the oldest entries, or null while the source has no file at all.
-     */
     public function oldestFile(): ?string
     {
         return array_last($this->existingFiles());

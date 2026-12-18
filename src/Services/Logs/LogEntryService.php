@@ -17,9 +17,6 @@ use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Illuminate\Support\Str;
 use Monolog\Level;
 
-/**
- * Builds a page of masked entries of a log source for the log-entries MCP tool, newest first.
- */
 final readonly class LogEntryService
 {
     public function __construct(
@@ -74,9 +71,6 @@ final readonly class LogEntryService
         );
     }
 
-    /**
-     * The record as an entry, or null when the level or the phrase leaves it out.
-     */
     private function entry(MonologRecordDto|ConsoleLineDto $record, LogQueryDto $query): ?LogEntryDto
     {
         if ($record instanceof MonologRecordDto) {

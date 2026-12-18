@@ -7,9 +7,6 @@ namespace Fkrzski\LaravelMcpOps\ValueObjects\Logs;
 use Carbon\CarbonImmutable;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogPeriodException;
 
-/**
- * The whole days a read of a log source covers, from the start of the first one to the end of the last.
- */
 final readonly class LogPeriod
 {
     /**
@@ -38,9 +35,6 @@ final readonly class LogPeriod
         return new self($first, $last);
     }
 
-    /**
-     * Every day the source still holds, up to today.
-     */
     public static function wholeLog(): self
     {
         return new self(null, CarbonImmutable::today());

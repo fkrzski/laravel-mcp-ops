@@ -38,9 +38,6 @@ final class LogEntriesTool extends Tool
         private readonly LogLimits $limits,
     ) {}
 
-    /**
-     * Switched off in mcp-ops.tools, without the ability set in mcp-ops.ability or without a source in a format it reads, the user neither sees the tool nor calls it.
-     */
     public function shouldRegister(ToolAccess $toolAccess): bool
     {
         return $toolAccess->allows(ToolEnum::LogEntries, sourceAvailable: $this->sources->for(ToolEnum::LogEntries)->names() !== []);

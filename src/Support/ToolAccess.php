@@ -10,9 +10,6 @@ use Illuminate\Contracts\Auth\Access\Gate;
 use Illuminate\Contracts\Container\Container;
 use Laravel\Mcp\Server\Tool;
 
-/**
- * Decides who sees and calls a tool: every tool asks it from its shouldRegister().
- */
 final readonly class ToolAccess
 {
     public function __construct(
@@ -31,9 +28,6 @@ final readonly class ToolAccess
         return $sourceAvailable && $this->isSwitchedOn($tool) && $this->hasAbility();
     }
 
-    /**
-     * Whether the user sees the tool, its source included, as its own shouldRegister() decides: a prompt names no other tool.
-     */
     public function sees(ToolEnum $tool): bool
     {
         /** @var Tool $instance */

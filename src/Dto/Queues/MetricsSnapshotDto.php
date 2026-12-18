@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Dto\Queues;
 
-/**
- * What horizon:snapshot stored for the jobs that ran since the snapshot before it.
- */
 final readonly class MetricsSnapshotDto
 {
     /**

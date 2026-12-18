@@ -25,9 +25,6 @@ final class ScheduleTool extends Tool
 {
     public function __construct(private readonly ScheduleConfig $config) {}
 
-    /**
-     * Switched off in mcp-ops.tools, without the ability set in mcp-ops.ability or without mcp-ops.schedule.source, the user neither sees the tool nor calls it.
-     */
     public function shouldRegister(ToolAccess $toolAccess): bool
     {
         return $toolAccess->allows(ToolEnum::Schedule, sourceAvailable: $this->config->source !== null);

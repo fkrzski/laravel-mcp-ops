@@ -7,9 +7,6 @@ namespace Fkrzski\LaravelMcpOps\Exceptions\Logs;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use RuntimeException;
 
-/**
- * A log source without any file yet, or with a file the application cannot read whole.
- */
 final class UnreadableLogException extends RuntimeException
 {
     public static function withoutZlib(LogSource $source, string $file): self

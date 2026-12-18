@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Dto\Health;
 
-/**
- * What a Redis or Memcached server tells about itself; a number the server leaves out is null.
- */
 final readonly class ServerStatsDto
 {
     /**

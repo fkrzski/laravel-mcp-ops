@@ -11,9 +11,6 @@ use Monolog\Level;
 
 mutates(MonologRecordService::class);
 
-/**
- * The record of a text of monologLogRecord() or exceptionLogRecord(), as the reader hands it over.
- */
 function writtenMonologRecord(string $written, string $time = '2026-11-05 10:00:00', Level $level = Level::Error): MonologRecordDto
 {
     [$day, $clock] = explode(' ', $time);

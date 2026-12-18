@@ -23,9 +23,6 @@ final readonly class CaddyFormat implements LogFormat
         return $this->handledRequest($line)?->day;
     }
 
-    /**
-     * Lines above the first handled request are skipped.
-     */
     public function records(iterable $lines): Generator
     {
         $end = null;
@@ -42,10 +39,6 @@ final readonly class CaddyFormat implements LogFormat
         }
     }
 
-    /**
-     * A handled request as Caddy's JSON encoder writes it by default, with ts and duration in seconds and size in bytes, dated in the timezone of the application.
-     * A line without a whole number of bytes in size is still a request, one with no size. Any other line, such as a message of the server or of another of its loggers, is null.
-     */
     private function handledRequest(string $line): ?HandledRequestDto
     {
         $entry = json_decode($line, associative: true);

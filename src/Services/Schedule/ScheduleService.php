@@ -29,12 +29,8 @@ use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleRunCollector;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 
-/**
- * Tells for every task of the scheduler when it runs next and when it last ran, from the output schedule:run writes, for the schedule MCP tool.
- */
 final readonly class ScheduleService
 {
-    /** Filled with the tolerance and the MB reading takes at most; one literal, so no sentence of it can go missing. */
     private const string NOTE = 'The tasks of the scheduler, in the order the application defines them. Every time is in meta.timezone, as the log writes it; timezone is the one the cron expression of the task is read in. lastRun is the newest Running line schedule:run wrote for the task to meta.source: when it started, whether it ended done or fail and how long it took. result and duration are null while the run is still going or when the log holds no end that fits it, as schedule:work can write the end of a long run on a line of its own; for a task inBackground they only tell that it started. status is on_time when the log holds a run since the task was last due more than %d minutes ago, late when it does not, and never_seen when the log holds no run of the task at all. A filtered task runs only when its when() or skip() conditions allow, which are never called here, and an otherEnvironment task does not run in this environment, so neither is ever late. An onOneServer task may have run on another server, whose log is not read here. Tasks with the same command, or callbacks with the same description, share their runs. Reading stops once every task was found or after %s of log: then meta.incomplete is true and never_seen only covers what is newer than meta.readBackTo.';
 
     private const string SOURCE_ERROR = 'mcp-ops.schedule.source must name a source of mcp-ops.sources in the console format, which holds the output of schedule:run.';

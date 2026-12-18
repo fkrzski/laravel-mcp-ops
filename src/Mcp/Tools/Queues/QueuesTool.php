@@ -31,9 +31,6 @@ final class QueuesTool extends Tool
 {
     public function __construct(private readonly LogLimits $limits) {}
 
-    /**
-     * Switched off in mcp-ops.tools, without the ability set in mcp-ops.ability or without Horizon, whose service provider binds its repositories, the user neither sees the tool nor calls it.
-     */
     public function shouldRegister(ToolAccess $toolAccess, Container $container): bool
     {
         return $toolAccess->allows(ToolEnum::Queues, sourceAvailable: $container->bound(MasterSupervisorRepository::class));

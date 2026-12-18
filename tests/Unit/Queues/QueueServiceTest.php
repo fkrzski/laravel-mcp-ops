@@ -35,7 +35,6 @@ describe('status', function (): void {
                 supervisorRecord('web-a', 'tracking', ['redis:tracking' => 2]),
                 supervisorRecord('web-b', 'mails', ['redis:mails' => 1, 'redis:syp' => '1'], status: 'paused'),
                 supervisorRecord('web-a', 'mails', ['redis:mails' => 1]),
-                // Its master stopped sending heartbeats.
                 supervisorRecord('web-gone', 'tracking', ['redis:tracking' => 4]),
             ],
             heartbeats: ['web-b' => 1793880000, 'web-a' => 1793879997],

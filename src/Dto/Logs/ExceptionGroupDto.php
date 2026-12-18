@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Dto\Logs;
 
-/**
- * Entries of one error: the same exception class thrown from the same place, or the same message logged without an exception.
- */
 final readonly class ExceptionGroupDto
 {
     /**

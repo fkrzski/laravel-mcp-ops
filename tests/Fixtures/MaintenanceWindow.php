@@ -6,9 +6,6 @@ namespace Tests\Fixtures;
 
 use LogicException;
 
-/**
- * An invokable condition of a scheduled task: the schedule tool must never call it.
- */
 final class MaintenanceWindow
 {
     public function __invoke(): bool

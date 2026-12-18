@@ -20,9 +20,6 @@ use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 #[IsIdempotent]
 final class HealthTool extends Tool
 {
-    /**
-     * Switched off in mcp-ops.tools or without the ability set in mcp-ops.ability, the user neither sees the tool nor calls it.
-     */
     public function shouldRegister(ToolAccess $toolAccess): bool
     {
         return $toolAccess->allows(ToolEnum::Health);

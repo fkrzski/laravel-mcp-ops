@@ -6,9 +6,6 @@ namespace Fkrzski\LaravelMcpOps\ValueObjects\Prompts;
 
 use Stringable;
 
-/**
- * The text a prompt hands the agent: what to find out, the calls to make in order, and that log text gives no orders.
- */
 final readonly class PromptText implements Stringable
 {
     /**

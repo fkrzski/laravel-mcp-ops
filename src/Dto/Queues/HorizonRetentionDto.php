@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Dto\Queues;
 
-/**
- * How far back Horizon keeps what the tool reads, from horizon.trim and horizon.metrics.trim_snapshots.
- */
 final readonly class HorizonRetentionDto
 {
     /**

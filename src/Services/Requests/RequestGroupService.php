@@ -22,12 +22,8 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Exception\RequestExceptionInterface;
 
-/**
- * Groups the requests of an access log over a period by the route of the application that takes them, for the requests MCP tool.
- */
 final readonly class RequestGroupService
 {
-    /** Filled with the MB counting reads at most; one literal, so no sentence of it can go missing. */
     private const string NOTE = 'Requests of the period the web server logged, one group per route of this application and request method. The router matches a request by its method and path alone, so a route limited to a domain or to HTTPS never takes one. The requests no route takes are split by status: unrouted below_400 holds mostly the files of public/, which the web server serves without PHP, and from_400 mostly the 404 and 405 of paths that do not exist, such as scanners probe. statuses counts the requests by the class of their status; any other status, such as 101, only counts in requests. errorStatuses counts the ones from 400 by their exact status, so a 500 stands apart from a 502 or 504. p50Ms, p95Ms and maxMs are the times the web server took to answer, in milliseconds, over the requests the log gives a time for, p50 and p95 by the nearest rank, and null when it gives none. p50Bytes and maxBytes are the sizes of the response bodies, in bytes, over the requests the log gives a size for, and null when it gives none. Days are those of the time each request was logged, in the timezone of this application. Groups that tie keep the one requested last first. No address, header or query string of a request leaves the application: a group names only its method and the URI and name of its route. Counting reads the whole period but stops after %s of log: then meta.incomplete is true and the numbers leave out everything older than meta.readBackTo, so ask for fewer days.';
 
     private const array NO_STATUSES = ['2xx' => 0, '3xx' => 0, '4xx' => 0, '5xx' => 0];
@@ -187,7 +183,6 @@ final readonly class RequestGroupService
             errorStatuses: $errorStatuses,
             p50Ms: $durations === [] ? null : $this->milliseconds($this->nearestRank($durations, 50)),
             p95Ms: $durations === [] ? null : $this->milliseconds($this->nearestRank($durations, 95)),
-            // The 100th percentile by the nearest rank is the slowest request, and the largest response.
             maxMs: $durations === [] ? null : $this->milliseconds($this->nearestRank($durations, 100)),
             p50Bytes: $sizes === [] ? null : $this->nearestRank($sizes, 50),
             maxBytes: $sizes === [] ? null : $this->nearestRank($sizes, 100),
@@ -207,9 +202,6 @@ final readonly class RequestGroupService
         return $sorted[$this->rank($percentile, count($sorted)) - 1];
     }
 
-    /**
-     * The rank of the percentile among count values, counted from 1.
-     */
     private function rank(int $percentile, int $count): int
     {
         return (int) ceil($percentile * $count / 100);

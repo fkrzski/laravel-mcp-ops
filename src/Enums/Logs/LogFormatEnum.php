@@ -12,16 +12,12 @@ use Fkrzski\LaravelMcpOps\Support\Logs\MonologFormat;
 
 enum LogFormatEnum: string
 {
-    /** Laravel's log records: a header with the time and the level, then the message and any stack trace. */
     case Monolog = 'monolog';
 
-    /** Lines of artisan console output, as a process manager writes them. */
     case Console = 'console';
 
-    /** JSON lines of the access log of Caddy or FrankenPHP, among the other lines of the server: one handled request each. */
     case Caddy = 'caddy';
 
-    /** Lines of the access log of nginx or Apache that start as the combined format does: one handled request each. */
     case Combined = 'combined';
 
     /**

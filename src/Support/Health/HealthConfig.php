@@ -6,9 +6,6 @@ namespace Fkrzski\LaravelMcpOps\Support\Health;
 
 use Fkrzski\LaravelMcpOps\ValueObjects\Health\MonitoredQueue;
 
-/**
- * What the health tool reads beyond the application itself, from mcp-ops.health.
- */
 final readonly class HealthConfig
 {
     /**

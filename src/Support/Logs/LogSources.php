@@ -9,9 +9,6 @@ use Fkrzski\LaravelMcpOps\Enums\ToolEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogConfigException;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 
-/**
- * The log sources of mcp-ops.sources, in their configured order.
- */
 final readonly class LogSources
 {
     /**
