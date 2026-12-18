@@ -23,9 +23,6 @@ use Generator;
 use SplFileObject;
 use SplTempFileObject;
 
-/**
- * Reads the records of a log source over a period back from the newest one, for every tool that reads logs.
- */
 final readonly class LogReaderService
 {
     public const int READ_BYTES = 1024 * 1024;
@@ -183,9 +180,6 @@ final readonly class LogReaderService
         throw new InvalidLogCursorException('The cursor points at a file outside this source and these days, or one rotated away since. Start again without it.');
     }
 
-    /**
-     * The offset of the first line of the file dated after the day, or the size of the file when none is.
-     */
     private function periodEnd(LogFormat $format, SplFileObject $handle, int $size, string $untilDay): int
     {
         $low = 0;

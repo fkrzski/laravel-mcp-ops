@@ -91,9 +91,6 @@ function readHealth(
     )->health();
 }
 
-/**
- * A Redis connection answering INFO and DBSIZE.
- */
 function redisConnection(mixed $info, mixed $keys = 1_200): Connection
 {
     /** @var Connection&MockInterface $connection */
@@ -126,17 +123,11 @@ function redisInfo(array $fields = []): array
     ];
 }
 
-/**
- * The stats of redisInfo() with a database of 1 200 keys.
- */
 function redisStats(): ServerStatsDto
 {
     return new ServerStatsDto(usedMemory: 4_194_304, maxMemory: 268_435_456, maxMemoryPolicy: 'allkeys-lru', evictedKeys: 3, hitRatio: 0.75, clients: 12, uptimeSeconds: 86_400, keys: 1_200);
 }
 
-/**
- * The stats of a redis store whose server answers INFO and DBSIZE so.
- */
 function readRedisStats(mixed $info, mixed $keys = 1_200): ServerStatsDto|FileCacheStatsDto|null
 {
     $store = emptyStore(RedisStore::class);
@@ -191,9 +182,6 @@ function memcachedServer(int $pid = 1, int $uptime = 3_600, int $bytes = 1_000, 
     return ['pid' => $pid, 'uptime' => $uptime, 'curr_connections' => 4, 'curr_items' => 50, 'bytes' => $bytes, 'limit_maxbytes' => 67_108_864, 'evictions' => 2, 'get_hits' => $hits, 'get_misses' => $misses];
 }
 
-/**
- * A queue connection that holds those jobs.
- */
 function queueConnection(string $queue, int $pending, int $delayed, int $reserved, int|float|null $oldestPending): Queue
 {
     /** @var Queue&MockInterface $connection */

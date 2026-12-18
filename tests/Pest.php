@@ -42,9 +42,6 @@ pest()->tia()
     ->locally()
     ->defaultBranch('master');
 
-/**
- * Every tool of the package visible: a caddy source for requests, a schedule source and Horizon.
- */
 function showEveryTool(): void
 {
     config([
@@ -75,9 +72,6 @@ function logDirectory(): string
     return $directory;
 }
 
-/**
- * The limits of the package config, with some of them changed.
- */
 function logLimits(?int $pageCharacters = null, ?int $scanBytes = null, ?int $entryCharacters = null, ?int $lineCharacters = null, ?int $frameCharacters = null): LogLimits
 {
     $limits = app(LogLimits::class);
@@ -99,9 +93,6 @@ function logLimits(?int $pageCharacters = null, ?int $scanBytes = null, ?int $en
     );
 }
 
-/**
- * The monolog record module of an application in /app unless the test moves it, with every mask on unless the test hands its own.
- */
 function monologRecordService(?LogLimits $limits = null, ?LogRedactionService $redaction = null, string $basePath = '/app'): MonologRecordService
 {
     return new MonologRecordService($redaction ?? new LogRedactionService(MaskEnum::cases(), []), $limits ?? logLimits(), $basePath);
@@ -290,9 +281,6 @@ function scheduledEvent(
     return new ScheduledEventDto($description, $command, $logKey, $expression, $timezone, $withoutOverlapping, $onOneServer, $inBackground, $environments, $filtered);
 }
 
-/**
- * The line schedule:run writes for a task it ran, as schedule:work passes it on; null result leaves the line as it stands while the task runs.
- */
 function scheduleRunLine(string $time, string $logKey, ?string $result = 'DONE', string $duration = '638.44ms', bool $inBackground = false): string
 {
     $line = "  {$time} Running [{$logKey}]".($inBackground ? ' in background' : '').' ';
@@ -390,7 +378,6 @@ function failedJobs(array $records, int $batchSize = 50, int $failed = 0, int $r
     /** @var JobRepository&MockInterface $jobs */
     $jobs = Mockery::mock(JobRepository::class);
     $jobs->shouldReceive('getFailed')
-        // As JobRepository documents it.
         ->with(Mockery::on(static fn (mixed $afterIndex): bool => $afterIndex === null || is_string($afterIndex)))
         ->andReturnUsing(static fn (?string $afterIndex): Collection => collect(array_slice($records, (int) ($afterIndex ?? -1) + 1, $batchSize)));
     $jobs->shouldReceive('countFailed')->andReturn($failed);
@@ -429,9 +416,6 @@ function horizonMetrics(array $queues = [], array $jobs = [], mixed $measuredQue
     return $metrics;
 }
 
-/**
- * A snapshot as MetricsRepository hands it over: horizon:snapshot stores the hash it reset, so a quiet period holds nulls.
- */
 function metricsSnapshot(string $time, mixed $throughput, mixed $runtime, mixed $wait = null): object
 {
     $snapshot = ['throughput' => $throughput, 'runtime' => $runtime, 'time' => CarbonImmutable::parse($time)->getTimestamp()];

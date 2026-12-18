@@ -16,9 +16,6 @@ use Generator;
  */
 interface LogFormat
 {
-    /**
-     * The day a line was written on, or null for a line that tells none, such as the stack trace of a monolog record.
-     */
     public function day(string $line): ?string;
 
     /**

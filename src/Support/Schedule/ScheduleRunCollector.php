@@ -36,7 +36,6 @@ final class ScheduleRunCollector
     /** @var list<array{at: int, before: int|null, result: RunResultEnum, duration: string}> Newest first, as timestamps. */
     private array $ends = [];
 
-    /** The time of the newest line read so far that tells one of its own. */
     private ?int $newerStart = null;
 
     /**
@@ -47,9 +46,6 @@ final class ScheduleRunCollector
         $this->pending = array_flip($logKeys);
     }
 
-    /**
-     * Takes the next line, older than every one before it.
-     */
     public function add(ConsoleLineDto $consoleLine): void
     {
         $text = $consoleLine->text;
@@ -70,7 +66,6 @@ final class ScheduleRunCollector
 
         foreach (array_reverse($lines) as $line) {
             if (isset($this->pending[$line['key']])) {
-                // The run time and the result come together, and only once the run ended.
                 if (isset($line['result'])) {
                     $this->runs[$line['key']] = new ScheduleRunDto($line['time'], RunResultEnum::from(strtolower($line['result'])), $line['duration']);
                 } else {
@@ -86,9 +81,6 @@ final class ScheduleRunCollector
         }
     }
 
-    /**
-     * Whether the newest run of every task was read, so older lines can only tell older runs.
-     */
     public function foundAll(): bool
     {
         return $this->pending === [];

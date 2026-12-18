@@ -118,9 +118,6 @@ final readonly class HealthWarningService
         return $warnings;
     }
 
-    /**
-     * The driver of the entry the default of a config names, such as the transport of the mailer of mail.default.
-     */
     private function defaultDriver(string $config, string $entries, string $key): mixed
     {
         return data_get($this->config->get($config.'.'.$entries), [$this->config->get($config.'.default'), $key]);

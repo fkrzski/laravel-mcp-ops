@@ -13,9 +13,6 @@ use Fkrzski\LaravelMcpOps\Mcp\Tools\Requests\RequestsTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Schedule\ScheduleTool;
 use Laravel\Mcp\Server\Tool;
 
-/**
- * The tools of the package, by the name a client calls them and mcp-ops.tools switches them by.
- */
 enum ToolEnum: string
 {
     case LogEntries = 'log-entries';

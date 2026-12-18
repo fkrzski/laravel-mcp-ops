@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Dto\Queues;
 
-/**
- * A failed job without its arguments, which carry the data of the people it ran for.
- */
 final readonly class FailedJobDto
 {
     /**

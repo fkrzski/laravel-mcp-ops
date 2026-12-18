@@ -6,9 +6,6 @@ namespace Fkrzski\LaravelMcpOps\Dto\Logs;
 
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogCursor;
 
-/**
- * What a read of a log source covered, for the meta of the tool that read it.
- */
 final readonly class LogReadDto
 {
     /**

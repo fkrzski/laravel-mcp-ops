@@ -6,9 +6,6 @@ namespace Fkrzski\LaravelMcpOps\Dto\Schedule;
 
 use Fkrzski\LaravelMcpOps\Enums\Schedule\RunResultEnum;
 
-/**
- * One run of a task, as the Running line of schedule:run tells it.
- */
 final readonly class ScheduleRunDto
 {
     /**

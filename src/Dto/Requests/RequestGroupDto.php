@@ -6,9 +6,6 @@ namespace Fkrzski\LaravelMcpOps\Dto\Requests;
 
 use Fkrzski\LaravelMcpOps\Enums\Requests\UnroutedGroupEnum;
 
-/**
- * The requests of one route and method, or of one of the two groups of the requests no route takes.
- */
 final readonly class RequestGroupDto
 {
     /**

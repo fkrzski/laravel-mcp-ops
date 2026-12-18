@@ -6,9 +6,6 @@ namespace Fkrzski\LaravelMcpOps\Dto\Schedule;
 
 use Fkrzski\LaravelMcpOps\Enums\Schedule\TaskStatusEnum;
 
-/**
- * One task of the scheduler with its next and its last run, masked.
- */
 final readonly class ScheduledTaskDto
 {
     /**

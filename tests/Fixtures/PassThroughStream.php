@@ -17,9 +17,6 @@ final class PassThroughStream
     /** @var resource */
     private mixed $handle;
 
-    /**
-     * The path of a plain file as this wrapper serves it.
-     */
     public static function path(string $path): string
     {
         if (! in_array(self::PROTOCOL, stream_get_wrappers(), true)) {

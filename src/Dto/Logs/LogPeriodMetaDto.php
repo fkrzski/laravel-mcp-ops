@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Dto\Logs;
 
-/**
- * The meta of a tool that counts the entries of a whole period, so it also tells how far scan_bytes let it read.
- */
 final readonly class LogPeriodMetaDto
 {
     /**

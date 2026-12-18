@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Dto\Queues;
 
-/**
- * One queue of a supervisor that works several, such as high,default.
- */
 final readonly class SplitQueueDto
 {
     /**

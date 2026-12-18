@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Support\Logs;
 
-/**
- * How much one answer of a tool may hold, from mcp-ops.limits.
- */
 final readonly class LogLimits
 {
     public function __construct(
@@ -25,9 +22,6 @@ final readonly class LogLimits
         public int $maxRoutes,
     ) {}
 
-    /**
-     * scan_bytes as the notes and descriptions of the tools tell it, e.g. 128 MB.
-     */
     public function scanBudget(): string
     {
         return intdiv($this->scanBytes, 1024 ** 2).' MB';

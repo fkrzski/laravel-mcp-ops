@@ -40,9 +40,6 @@ final readonly class AboutSection
         ];
     }
 
-    /**
-     * Switched off in mcp-ops.tools or not; the ability and the source of a tool are left to the tool.
-     */
     private function tools(): string
     {
         return implode(', ', array_map(
@@ -66,9 +63,6 @@ final readonly class AboutSection
         ));
     }
 
-    /**
-     * Without one the schedule tool stays hidden, though switched on.
-     */
     private function scheduleSource(): string
     {
         return $this->scheduleConfig->source ?? 'none';

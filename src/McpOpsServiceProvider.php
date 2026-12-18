@@ -109,7 +109,6 @@ final class McpOpsServiceProvider extends ServiceProvider
             ->needs(CarbonImmutable::class)
             ->give(static fn (): CarbonImmutable => $processStartedAt);
 
-        // Horizon is optional, so like its repositories the heartbeats exist only once it is installed.
         if (class_exists(Horizon::class)) {
             $this->app->bind(HorizonHeartbeats::class, RedisHorizonHeartbeats::class);
         }
