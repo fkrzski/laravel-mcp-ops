@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\ValueObjects\Health;
 
-/**
- * One queue of mcp-ops.health.queues, which the health tool counts the jobs of.
- */
 final readonly class MonitoredQueue
 {
     public function __construct(

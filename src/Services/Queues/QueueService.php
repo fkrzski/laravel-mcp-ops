@@ -30,17 +30,12 @@ use Laravel\Horizon\Contracts\MetricsRepository;
 use Laravel\Horizon\Contracts\SupervisorRepository;
 use Laravel\Horizon\Contracts\WorkloadRepository;
 
-/**
- * Reads the state of Horizon from its Redis for the queues MCP tool, through the repositories of Horizon and its heartbeats, without changing any of it.
- */
 final readonly class QueueService
 {
     private const string STATUS_NOTE = 'The state of Horizon, read from its Redis. status is inactive when no master supervisor sent a heartbeat in the last 14 seconds, so no job runs; lastHeartbeatAt then tells when the last one stopped. masters lists the running ones with their supervisors and the worker processes of each connection:queue they work. workload tells for each queue the jobs ready to run now, how many seconds Horizon expects its processes to need to clear it, and how many processes work it. failedJobs counts the jobs that failed within meta.retention.recentFailedMinutes: read them with view failed, and what the workers wrote with log-entries.';
 
-    /** Filled with the limits an exception is cut at, then the jobs and the characters of a page; one literal, so no sentence of it can go missing. */
     private const string FAILED_NOTE = 'The failed jobs Horizon keeps, newest first, for meta.retention.failedMinutes. A job comes without its arguments, which carry the data of the people it ran for. Its name, tags and exception are masked, and a model tag, the class of a model and its key, keeps the class while the key becomes [key] under the user_ids mask. The exception is cut short as an entry of log-entries: it keeps frame #0 and the frames outside vendor/. %s A page holds at most %d jobs and about %s characters of exceptions: pass nextCursor back as cursor for older ones; it is null once none is left. A job that fails meanwhile shifts the pages, so a job can show up twice.';
 
-    /** Filled with the jobs listed at most. */
     private const string METRICS_NOTE = 'Throughput and average runtime in ms of each queue and job, as Horizon measures them. throughput and runtimeMs count the jobs since the last snapshot (lastSnapshotAt), or since the metrics started without one. snapshots, oldest first, are what each run of horizon:snapshot stored for the jobs since the run before it, with how many seconds a job pushed to a queue would then have waited; a throughput of null means nothing ran. Horizon keeps meta.retention.jobSnapshots and queueSnapshots of them, so they reach back as many runs of horizon:snapshot, and they stay empty while the application never runs it. jobs lists the %d busiest of totalJobs, by the jobs that ran over the snapshots and since the last one.';
 
     public function __construct(
@@ -88,7 +83,6 @@ final readonly class QueueService
             $batch = $this->jobs->getFailed($after === null ? null : (string) $after);
 
             foreach ($batch as $record) {
-                // Another job is left after a full page.
                 if (count($jobs) === $limit) {
                     return $this->failedPage($limit, $jobs, $after);
                 }
@@ -110,9 +104,6 @@ final readonly class QueueService
         return $this->failedPage($limit, $jobs, next: null);
     }
 
-    /**
-     * The metrics of every queue and of the busiest jobs.
-     */
     public function metrics(int $limit): QueueMetricsDto
     {
         $queues = array_map(fn (string $queue): MeasuredMetricsDto => new MeasuredMetricsDto(
@@ -321,9 +312,6 @@ final readonly class QueueService
         return CarbonImmutable::createFromTimestamp($timestamp, date_default_timezone_get())->format('Y-m-d H:i:s');
     }
 
-    /**
-     * The jobs that ran over the snapshots Horizon keeps and since the last one.
-     */
     private static function ran(MeasuredMetricsDto $measured): int
     {
         return $measured->throughput + array_sum(array_map(static fn (MetricsSnapshotDto $snapshot): int => $snapshot->throughput ?? 0, $measured->snapshots));

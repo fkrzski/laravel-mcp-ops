@@ -29,9 +29,6 @@ function loadScheduledEvents(): array
     return app(ScheduleLoaderService::class)->events();
 }
 
-/**
- * What the console kernel keeps of the commands its route files define.
- */
 function kernelCommands(): mixed
 {
     return new ReflectionProperty(Kernel::class, 'kernelCommands')->getValue(app(ConsoleKernel::class));

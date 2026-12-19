@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Contracts\Queues;
 
-/**
- * The heartbeats the master supervisors of Horizon leave, which none of its repositories hands over.
- */
 interface HorizonHeartbeats
 {
     /**

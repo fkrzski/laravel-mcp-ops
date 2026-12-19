@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Dto\Queues;
 
-/**
- * The metrics of one queue or one job.
- */
 final readonly class MeasuredMetricsDto
 {
     /**

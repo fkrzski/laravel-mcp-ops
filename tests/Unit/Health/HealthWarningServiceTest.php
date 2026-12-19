@@ -68,9 +68,6 @@ function runningOpcache(bool $full = false, bool $validatesTimestamps = false): 
     return new OpcacheHealthDto(true, $full, $validatesTimestamps, usedMemory: 1_000, freeMemory: 1_000, hitRate: 99.5, scripts: 10, error: null);
 }
 
-/**
- * A redis store whose server tells that limit and policy.
- */
 function redisStoreHealth(string $store, ?int $maxMemory, ?string $maxMemoryPolicy): CacheStoreHealthDto
 {
     return new CacheStoreHealthDto($store, 'redis', 0, new ServerStatsDto(1_000, $maxMemory, $maxMemoryPolicy, 0, 0.9, 1, 60, 5), error: null);

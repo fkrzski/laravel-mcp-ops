@@ -11,9 +11,6 @@ use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Fkrzski\LaravelMcpOps\Support\Logs\MonologFormat;
 use Illuminate\Support\Str;
 
-/**
- * The anatomy of a monolog record, for every tool that reads one: the exception it was logged with, and its text masked and cut short.
- */
 final readonly class MonologRecordService
 {
     /** The exception Laravel puts in the context of a record, with its stack trace and causes. */
@@ -34,17 +31,11 @@ final readonly class MonologRecordService
         private string $basePath,
     ) {}
 
-    /**
-     * The message the record was logged with, without its header and the context and extra data Laravel appends as JSON objects.
-     */
     public function loggedMessage(MonologRecordDto $record): string
     {
         return Str::of(implode("\n", $record->lines))->replaceMatches(MonologFormat::HEADER, '')->before(' {"')->value();
     }
 
-    /**
-     * The exception the record was logged with, or null without one or with one this cannot read; a cause it cannot read is left out.
-     */
     public function exception(MonologRecordDto $record): ?MonologExceptionDto
     {
         if (preg_match(self::EXCEPTION, implode("\n", $record->lines), $context) !== 1) {
@@ -65,25 +56,16 @@ final readonly class MonologRecordService
         return $this->described($exceptions[0], $causes);
     }
 
-    /**
-     * The record as log-entries returns it: masked, with its lines and stack traces cut short.
-     */
     public function shorten(MonologRecordDto $record): LogEntryDto
     {
         return new LogEntryDto($record->day.' '.$record->time, strtolower($record->level->getName()), $this->shortened($record->lines));
     }
 
-    /**
-     * An exception as PHP writes it, such as the one Horizon keeps for a failed job, masked and cut short as the text of a record.
-     */
     public function shortenException(string $exception): string
     {
         return $this->shortened(explode("\n", $exception));
     }
 
-    /**
-     * The limits shorten() cuts at, as the notes of the tools tell them.
-     */
     public function shorteningNote(): string
     {
         return sprintf('A line is cut at %s characters, a stack frame at %s and an entry at %s.', number_format($this->limits->lineCharacters), number_format($this->limits->frameCharacters), number_format($this->limits->entryCharacters));
@@ -200,9 +182,6 @@ final readonly class MonologRecordService
         return "… {$frames} ".Str::plural('vendor frame', $frames);
     }
 
-    /**
-     * Shortening leaves out the frames of vendor/, also in a Windows path, and the calls PHP made itself.
-     */
     private function isVendorFrame(string $frame): bool
     {
         return str_contains(strtr($frame, '\\', '/'), '/vendor/') || str_starts_with($frame, '[internal function]');

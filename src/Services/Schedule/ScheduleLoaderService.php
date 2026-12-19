@@ -20,8 +20,6 @@ use ReflectionFunction;
 use ReflectionProperty;
 
 /**
- * Loads the tasks of the application's scheduler in this process, as schedule:list sees them, for the schedule MCP tool.
- *
  * Only the console kernel loads routes/console.php, so in an HTTP request the Schedule is empty. This loads the
  * command route files into a Schedule of its own and puts back the one the application had, so neither the
  * Schedule nor the console kernel keeps anything of the load.
@@ -116,7 +114,6 @@ final class ScheduleLoaderService
         /** @var string $command */
         $command = $event->command;
 
-        // A command scheduled by its class takes the description of the command, which may be empty.
         $description = is_string($event->description) && $event->description !== '' ? $event->description : null;
 
         // As ScheduleRunCommand::runEvent() writes it.

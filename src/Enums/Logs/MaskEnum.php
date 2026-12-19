@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Enums\Logs;
 
-/**
- * The groups of built-in masks, each turned on or off under mcp-ops.masks.
- */
 enum MaskEnum: string
 {
     case Secrets = 'secrets';

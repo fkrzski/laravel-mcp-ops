@@ -36,11 +36,6 @@ use RecursiveIteratorIterator;
 use SplFileInfo;
 use Throwable;
 
-/**
- * Tells the state of the application, its disk, cache stores, OPcache and queues in one answer, for the health MCP tool.
- *
- * Every part is read on its own, so one that fails, such as a Redis server that is down, leaves the others as they are.
- */
 final readonly class HealthService
 {
     /** A key no application stores, so reading it changes nothing. */
@@ -203,9 +198,6 @@ final readonly class HealthService
         }
     }
 
-    /**
-     * What the backend of the store tells about itself: INFO of a Redis server, the stats of Memcached servers, the files of a directory.
-     */
     private function cacheStats(Store $store): ServerStatsDto|FileCacheStatsDto|null
     {
         return match (true) {
@@ -250,7 +242,6 @@ final readonly class HealthService
         $files = 0;
         $bytes = 0;
 
-        // A store nothing was cached in yet has no directory.
         if (is_dir($directory)) {
             /** @var SplFileInfo $file */
             foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS)) as $file) {

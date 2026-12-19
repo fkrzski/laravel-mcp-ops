@@ -131,9 +131,6 @@ function mutatedClasses(string $revision): ?array
     return $classes;
 }
 
-/**
- * The classes to mutate, or why everything has to be.
- */
 function scope(string $base, string $head): array|string
 {
     $changed = git('diff', '--name-only', '--no-renames', $base, $head) ?? throw new RuntimeException("Can't diff $base against $head.");

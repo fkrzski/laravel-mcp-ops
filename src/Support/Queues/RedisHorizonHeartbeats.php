@@ -7,9 +7,6 @@ namespace Fkrzski\LaravelMcpOps\Support\Queues;
 use Fkrzski\LaravelMcpOps\Contracts\Queues\HorizonHeartbeats;
 use Illuminate\Contracts\Redis\Factory as RedisFactory;
 
-/**
- * Reads the heartbeats from the sorted set masters, scored by the time of each one, in the Redis of Horizon.
- */
 final readonly class RedisHorizonHeartbeats implements HorizonHeartbeats
 {
     public function __construct(private RedisFactory $redis) {}

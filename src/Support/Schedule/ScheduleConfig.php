@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Support\Schedule;
 
-/**
- * Where the schedule tool reads the runs of the tasks, from mcp-ops.schedule.
- */
 final readonly class ScheduleConfig
 {
     /**

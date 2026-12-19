@@ -16,9 +16,6 @@ use Fkrzski\LaravelMcpOps\Exceptions\Logs\UnreadableLogException;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Illuminate\Support\Str;
 
-/**
- * Groups the entries of a log source over a period into errors, as an error tracker groups its issues, for the exceptions MCP tool.
- */
 final readonly class ExceptionGroupService
 {
     /** @var array<string, string> */
@@ -30,7 +27,6 @@ final readonly class ExceptionGroupService
         '~(?<!\w)\d+(?:\.\d+)*+(?!\w)~' => '[number]',
     ];
 
-    /** Filled with the characters of a message, the characters of the samples and the MB counting reads at most; one literal, so no sentence of it can go missing. */
     private const string NOTE = "Errors of the period, at the level asked for and above. An entry logged with an exception is grouped by its class and its location: the first place outside vendor/ and the entry files (artisan, public/), looking at where it was thrown and then at its stack frames. An exception with no such place is grouped by its class and message, an entry without an exception by its message. Its causes ([previous exception]) only show in the sample. message is the one of the newest entry, masked, cut at %s characters, with numbers, UUIDs and hex strings replaced by [number], [uuid] and [hex]; location and the paths in message are relative to the application. perDay counts by the days of the log's own timestamps; for a period of one day (from = until) perHour counts by their hours, and for a longer one it is null. sample is the newest entry as log-entries returns it; once the samples hold about %s characters, the next ones are null, so read them with log-entries. Counting reads the whole period but stops after %s of log: then meta.incomplete is true and the numbers leave out everything older than meta.readBackTo, so ask for fewer days.";
 
     /**
