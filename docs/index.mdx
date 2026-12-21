@@ -1,6 +1,6 @@
 ---
 title: laravel-mcp-ops
-description: Read-only MCP tools that let an AI agent read the logs, errors, scheduled tasks, health, queues and requests of a Laravel app, masked.
+description: Read-only MCP tools that let an AI agent read the logs, errors, scheduled tasks, health, queues, requests and slow queries of a Laravel app, masked.
 repository: https://github.com/fkrzski/laravel-mcp-ops
 packagist: fkrzski/laravel-mcp-ops
 status: stable
@@ -8,14 +8,14 @@ status: stable
 
 Read-only diagnostic tools for a Laravel app, served over [Laravel MCP](https://github.com/laravel/mcp):
 an AI agent reads your logs and the errors in them, your scheduled tasks, the health of the app, its
-Horizon queues and the requests your web server answered, with secrets and personal data masked
-before the text leaves your server. It powers the production diagnostics of
+Horizon queues, the requests your web server answered and its slow queries, with secrets and personal
+data masked before the text leaves your server. It powers the production diagnostics of
 [Dead by Stats](https://deadbystats.eu).
 
 ## Why laravel-mcp-ops
 
-- **Six tools** — `log-entries`, `exceptions`, `schedule`, `health`, `queues` and `requests`, each
-  hidden until what it reads exists in your app.
+- **Seven tools** — `log-entries`, `exceptions`, `schedule`, `health`, `queues`, `requests` and
+  `slow-queries`, each hidden until what it reads exists in your app.
 - **Read-only tools** — no tool writes a file, retries a job, clears a cache or starts a process. The one
   part that writes is the [slow query recorder](/laravel-mcp-ops/slow-queries), and only once you turn it on.
 - **Masked before it leaves** — secrets, e-mail and IP addresses, user IDs, SQL values and call

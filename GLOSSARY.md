@@ -99,6 +99,10 @@ _Avoid_: long query
 What ran a slow query: a request by its method and the URI of its route, a job by its name, a command as `artisan <name>`, or nothing.
 _Avoid_: source, caller
 
+**Query group**:
+The slow queries of one connection and SQL, once a list of placeholders, the rows of an insert and a run of whitespace each count as one.
+_Avoid_: fingerprint, digest
+
 ## Prompts
 
 **Prompt**:

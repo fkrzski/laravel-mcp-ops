@@ -18,6 +18,7 @@ to the first of them.
 | [`queues`](#queues) | `Mcp\Tools\Queues\QueuesTool` | Horizon is installed |
 | [`requests`](#requests) | `Mcp\Tools\Requests\RequestsTool` | a source is in the `caddy` or `combined` format |
 | [`schedule`](#schedule) | `Mcp\Tools\Schedule\ScheduleTool` | `schedule.source` is set |
+| [`slow-queries`](#slow-queries) | `Mcp\Tools\Queries\SlowQueriesTool` | `slow_queries.source` is set |
 
 Every class sits under `Fkrzski\LaravelMcpOps`. On top of the last column, a tool needs to be switched on
 under `tools` and the user to have the `ability`, when one is set. Every tool is annotated read-only and
@@ -81,6 +82,18 @@ Groups a `caddy` or `combined` source by route — see [Requests](/laravel-mcp-o
 
 Takes no arguments — see [Scheduled tasks](/laravel-mcp-ops/schedule).
 
+### slow-queries
+
+Groups the records of the slow query recorder in `slow_queries.source` by connection and SQL — see
+[Slow queries](/laravel-mcp-ops/slow-queries#groups).
+
+| Argument | Type | Default |
+| --- | --- | --- |
+| `from` | `Y-m-d` | `until` |
+| `until` | `Y-m-d` | today |
+| `sort` | `total`, `count` or `p95` | `total` |
+| `limit` | 1 to `max_groups` (30) | `default_groups` (10) |
+
 ## Prompts
 
 A prompt shows up while the user sees `health` or `exceptions` — see [Prompts](/laravel-mcp-ops/prompts).
@@ -111,7 +124,7 @@ Fkrzski\LaravelMcpOps\Mcp\Prompts\TriagePrompt
 Fkrzski\LaravelMcpOps\Mcp\Servers\OpsServer
 ```
 
-An MCP server named `Ops` with all six tools and both prompts, and instructions that tell the agent what
+An MCP server named `Ops` with all seven tools and both prompts, and instructions that tell the agent what
 each tool is for and where to start. It registers no route — see
 [Serving the tools](/laravel-mcp-ops/configuration#serving-the-tools).
 
@@ -134,7 +147,7 @@ Publishes `config/mcp-ops.php`, and leaves one you already have untouched.
   Masks ........ secrets, emails, ip_addresses, user_ids, sql_values, call_arguments, 1 custom
   Schedule source ....................................................................... none
   Slow queries ............................................. over 1000 ms, to slow-queries.log
-  Tools .................... log-entries, exceptions, schedule, health, queues (off), requests
+  Tools ...... log-entries, exceptions, schedule, health, queues (off), requests, slow-queries
 ```
 
 `none` stands for an ability, a schedule source or masks that are not set, `(off)` for a tool
@@ -157,6 +170,7 @@ A tool returns these as an error the agent reads, and goes on answering the next
 | `The cursor points at a file outside this source and these days, or one rotated away since. Start again without it.` | The file of the cursor is gone or outside the request. |
 | `The file the cursor points at is shorter than when the cursor was made. Start again without it.` | The file was truncated. |
 | `mcp-ops.schedule.source must name a source of mcp-ops.sources in the console format, which holds the output of schedule:run.` | `schedule.source` names no `console` source. |
+| `mcp-ops.slow_queries.source must name a source of mcp-ops.sources in the monolog format, which holds the records of the slow query recorder.` | `slow_queries.source` names no `monolog` source. |
 | `Horizon could not be read from Redis: {class}. The message is left out, as it can name the hosts and credentials of the config.` | Horizon's Redis does not answer. |
 
 A source that does not fit the config shape throws `InvalidLogConfigException` once a tool is built,

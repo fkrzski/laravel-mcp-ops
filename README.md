@@ -10,7 +10,7 @@
 [![Total Downloads](https://img.shields.io/packagist/dt/fkrzski/laravel-mcp-ops.svg?style=for-the-badge)](https://packagist.org/packages/fkrzski/laravel-mcp-ops)
 [![Tests](https://img.shields.io/github/actions/workflow/status/fkrzski/laravel-mcp-ops/tests.yml?branch=master&label=tests&style=for-the-badge)](https://github.com/fkrzski/laravel-mcp-ops/actions/workflows/tests.yml)
 
-Read-only diagnostic tools for a Laravel app, served over [Laravel MCP](https://github.com/laravel/mcp): an AI agent reads your logs and the errors in them, your scheduled tasks, the health of the app, its Horizon queues and the requests your web server answered, with secrets and personal data masked before the text leaves your server.
+Read-only diagnostic tools for a Laravel app, served over [Laravel MCP](https://github.com/laravel/mcp): an AI agent reads your logs and the errors in them, your scheduled tasks, the health of the app, its Horizon queues, the requests your web server answered and its slow queries, with secrets and personal data masked before the text leaves your server.
 
 It powers the production diagnostics of [Dead by Stats](https://deadbystats.eu).
 
@@ -20,6 +20,7 @@ It powers the production diagnostics of [Dead by Stats](https://deadbystats.eu).
 - `health` tells whether the app, its disk, cache stores, OPcache and queues are in order, and warns about what is not.
 - `queues` reads the state of Horizon, its failed jobs and its metrics, never their arguments.
 - `requests` groups the access log of Caddy or FrankenPHP by route, with statuses, p50, p95 and slowest times.
+- `slow-queries` groups the slow queries the recorder logged by their SQL, with their total, p50, p95 and slowest times and where they ran.
 - `triage` and `after-deploy` prompts walk an agent through the tools in order.
 - Every tool only reads, sizes its answers to limits you set, and can be limited to a Gate ability.
 - An opt-in recorder logs each slow query with its SQL but none of its values, where it ran and what ran it. It is the one part of the package that writes, and only once you turn it on.
@@ -63,7 +64,7 @@ Full documentation lives at **[docs.fkrzski.dev/laravel-mcp-ops](https://docs.fk
 - [Health](https://docs.fkrzski.dev/laravel-mcp-ops/health) — what `health` reads and the warnings it raises.
 - [Queues](https://docs.fkrzski.dev/laravel-mcp-ops/queues) — the views of `queues` over Horizon.
 - [Requests](https://docs.fkrzski.dev/laravel-mcp-ops/requests) — how `requests` groups an access log by route.
-- [Slow queries](https://docs.fkrzski.dev/laravel-mcp-ops/slow-queries) — the recorder of slow queries, what a record holds and how to read it.
+- [Slow queries](https://docs.fkrzski.dev/laravel-mcp-ops/slow-queries) — the recorder of slow queries, what a record holds and how `slow-queries` groups the records.
 - [Prompts](https://docs.fkrzski.dev/laravel-mcp-ops/prompts) — `triage` and `after-deploy`.
 - [Masking](https://docs.fkrzski.dev/laravel-mcp-ops/masking) — the built-in masks, masks of your own, and where masking stops.
 - [API reference](https://docs.fkrzski.dev/laravel-mcp-ops/api-reference) — every tool and prompt with its arguments, the install command and the errors.

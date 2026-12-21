@@ -16,6 +16,7 @@ use Fkrzski\LaravelMcpOps\Mcp\Prompts\TriagePrompt;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Health\HealthTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Logs\ExceptionsTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Logs\LogEntriesTool;
+use Fkrzski\LaravelMcpOps\Mcp\Tools\Queries\SlowQueriesTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Queues\QueuesTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Requests\RequestsTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Schedule\ScheduleTool;
@@ -30,6 +31,7 @@ class AppServer extends Server
         HealthTool::class,
         QueuesTool::class,
         RequestsTool::class,
+        SlowQueriesTool::class,
     ];
 
     protected array $prompts = [
@@ -75,6 +77,7 @@ Every tool is on by default. Switch one off to hide it from every user, whatever
     'health' => true,
     'queues' => false,
     'requests' => true,
+    'slow-queries' => true,
 ],
 ```
 
@@ -85,7 +88,8 @@ after updating the package. A tool also stays hidden while what it reads is miss
 - `exceptions` while no source is in the `monolog` format,
 - `schedule` while `schedule.source` is not set,
 - `queues` without Horizon,
-- `requests` while no source is in the `caddy` or `combined` format.
+- `requests` while no source is in the `caddy` or `combined` format,
+- `slow-queries` while `slow_queries.source` is not set.
 
 ## Log sources
 
@@ -125,6 +129,7 @@ The [recorder of slow queries](/laravel-mcp-ops/slow-queries) is off until you t
     'record' => true,
     'threshold_ms' => 1000,
     'channel' => null,
+    'source' => 'slow-queries',
 ],
 ```
 
@@ -133,6 +138,7 @@ The [recorder of slow queries](/laravel-mcp-ops/slow-queries) is off until you t
 | `record` | Turns the recorder on. Off, the package listens to no query. |
 | `threshold_ms` | A query that takes longer than this, on its own, is logged. |
 | `channel` | `null` writes `storage/logs/slow-queries.log`, rotated daily and kept 14 days, and no channel of `config/logging.php`. The name of a channel of `config/logging.php` writes there instead. |
+| `source` | The `monolog` source [`slow-queries`](/laravel-mcp-ops/slow-queries#reading-the-records) reads the records from, whether `record` is on or not. `null`, the default, hides the tool. |
 
 ## Limits
 
@@ -160,11 +166,11 @@ How much one answer may hold is set under `limits`, so you can fit it to the con
 | --- | --- |
 | `default_entries`, `max_entries` | The entries on a page of `log-entries`. |
 | `page_characters` | The text of a page of `log-entries`, of the samples of `exceptions` and of the exceptions of a page of failed jobs. |
-| `scan_bytes` | The log one call reads. A page of `log-entries` stops there, and `exceptions`, `schedule` and `requests` count only as far back as it lets them. A gzipped file that inflates to more is not read, and the read ends there. |
+| `scan_bytes` | The log one call reads. A page of `log-entries` stops there, and `exceptions`, `schedule`, `requests` and `slow-queries` count only as far back as it lets them. A gzipped file that inflates to more is not read, and the read ends there. |
 | `entry_characters` | One entry with its stack trace. |
-| `line_characters` | One line of an entry, and the message of an `exceptions` group. |
+| `line_characters` | One line of an entry, the message of an `exceptions` group and the SQL of a `slow-queries` group. |
 | `frame_characters` | One stack frame. |
-| `default_groups`, `max_groups` | The groups of `exceptions`. |
+| `default_groups`, `max_groups` | The groups of `exceptions` and of `slow-queries`. |
 | `default_jobs`, `max_jobs` | The failed jobs on a page of `queues`, and the jobs its metrics list. |
 | `default_routes`, `max_routes` | The groups of `requests`, one per route and method. |
 
