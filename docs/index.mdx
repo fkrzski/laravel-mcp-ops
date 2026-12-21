@@ -16,7 +16,8 @@ before the text leaves your server. It powers the production diagnostics of
 
 - **Six tools** — `log-entries`, `exceptions`, `schedule`, `health`, `queues` and `requests`, each
   hidden until what it reads exists in your app.
-- **Read-only** — no tool writes a file, retries a job, clears a cache or starts a process.
+- **Read-only tools** — no tool writes a file, retries a job, clears a cache or starts a process. The one
+  part that writes is the [slow query recorder](/laravel-mcp-ops/slow-queries), and only once you turn it on.
 - **Masked before it leaves** — secrets, e-mail and IP addresses, user IDs, SQL values and call
   arguments, plus [masks of your own](/laravel-mcp-ops/masking).
 - **An error tracker from your log** — [`exceptions`](/laravel-mcp-ops/logs#exceptions) groups errors
