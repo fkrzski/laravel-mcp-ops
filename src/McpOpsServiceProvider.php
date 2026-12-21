@@ -10,18 +10,22 @@ use Fkrzski\LaravelMcpOps\Console\AboutSection;
 use Fkrzski\LaravelMcpOps\Console\InstallCommand;
 use Fkrzski\LaravelMcpOps\Contracts\Queues\HorizonHeartbeats;
 use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
+use Fkrzski\LaravelMcpOps\Recorders\SlowQueryRecorder;
 use Fkrzski\LaravelMcpOps\Services\Health\HealthService;
 use Fkrzski\LaravelMcpOps\Services\Logs\ExceptionGroupService;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
 use Fkrzski\LaravelMcpOps\Services\Logs\MonologRecordService;
 use Fkrzski\LaravelMcpOps\Services\Schedule\ScheduleService;
 use Fkrzski\LaravelMcpOps\Support\Health\HealthConfig;
+use Fkrzski\LaravelMcpOps\Support\Locations;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
+use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
 use Fkrzski\LaravelMcpOps\Support\Queues\RedisHorizonHeartbeats;
 use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
 use Fkrzski\LaravelMcpOps\ValueObjects\Health\MonitoredQueue;
 use Illuminate\Config\Repository as ConfigRepository;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Support\ServiceProvider;
@@ -56,7 +60,7 @@ final class McpOpsServiceProvider extends ServiceProvider
             );
         });
 
-        $this->app->when([ExceptionGroupService::class, MonologRecordService::class])
+        $this->app->when([ExceptionGroupService::class, MonologRecordService::class, Locations::class])
             ->needs('$basePath')
             ->give(static fn (Application $app): string => $app->basePath());
 
@@ -113,6 +117,21 @@ final class McpOpsServiceProvider extends ServiceProvider
             $this->app->bind(HorizonHeartbeats::class, RedisHorizonHeartbeats::class);
         }
 
+        $this->app->bind(SlowQueryConfig::class, static function (Application $app): SlowQueryConfig {
+            $config = self::config($app);
+            $channel = $config->get('mcp-ops.slow_queries.channel');
+
+            return new SlowQueryConfig(
+                record: $config->boolean('mcp-ops.slow_queries.record', false),
+                thresholdMs: $config->integer('mcp-ops.slow_queries.threshold_ms', 1000),
+                channel: is_string($channel) && $channel !== '' ? $channel : null,
+            );
+        });
+
+        $this->app->when(SlowQueryRecorder::class)
+            ->needs('$path')
+            ->give(static fn (Application $app): string => $app->storagePath('logs/slow-queries.log'));
+
         $this->app->bind(LogRedactionService::class, static function (Application $app): LogRedactionService {
             $config = self::config($app);
             $masks = [];
@@ -133,6 +152,10 @@ final class McpOpsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if ($this->app->make(SlowQueryConfig::class)->record) {
+            $this->app->make(SlowQueryRecorder::class)->listen($this->app->make(Dispatcher::class));
+        }
+
         if ($this->app->runningInConsole()) {
             $this->publishes([
                 __DIR__.'/../config/mcp-ops.php' => $this->app->configPath('mcp-ops.php'),
