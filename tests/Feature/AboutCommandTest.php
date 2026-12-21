@@ -42,6 +42,7 @@ it('shows the default config', function (): void {
         'log_sources' => 'laravel (monolog, 0 backups)',
         'schedule_source' => 'none',
         'masks' => 'secrets, emails, ip_addresses, user_ids, sql_values, call_arguments',
+        'slow_queries' => 'off',
     ]);
 });
 
@@ -65,6 +66,7 @@ it('shows the ability, the sources and the masks configured', function (): void 
         'log_sources' => 'laravel (monolog, daily), horizon (console, 5 backups), server (caddy, 5 backups), edge (caddy, caddy)',
         'schedule_source' => 'horizon',
         'masks' => 'secrets, 1 custom',
+        'slow_queries' => 'off',
     ]);
 });
 
@@ -78,4 +80,16 @@ it('says when no mask applies', function (): void {
     config(['mcp-ops.masks' => array_fill_keys(['secrets', 'emails', 'ip_addresses', 'user_ids', 'sql_values', 'call_arguments'], false)]);
 
     expect(mcpOpsAboutSection()['masks'])->toBe('none');
+});
+
+it('shows the threshold and the file of slow queries once they are recorded', function (): void {
+    config(['mcp-ops.slow_queries' => ['record' => true, 'threshold_ms' => 1000, 'channel' => null]]);
+
+    expect(mcpOpsAboutSection()['slow_queries'])->toBe('over 1000 ms, to slow-queries.log');
+});
+
+it('names the channel slow queries are recorded to', function (): void {
+    config(['mcp-ops.slow_queries' => ['record' => true, 'threshold_ms' => 250, 'channel' => 'stack']]);
+
+    expect(mcpOpsAboutSection()['slow_queries'])->toBe('over 250 ms, to the stack channel');
 });

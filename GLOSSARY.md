@@ -89,6 +89,16 @@ _Avoid_: alert, issue
 **Heartbeat**:
 The time a Horizon master supervisor last reported itself alive.
 
+## Slow queries
+
+**Slow query**:
+A query that took longer than the threshold, as the recorder logs it: a `warning` record `Slow query` with its time, connection, SQL without values, location and origin.
+_Avoid_: long query
+
+**Origin**:
+What ran a slow query: a request by its method and the URI of its route, a job by its name, a command as `artisan <name>`, or nothing.
+_Avoid_: source, caller
+
 ## Prompts
 
 **Prompt**:

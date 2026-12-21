@@ -1,0 +1,62 @@
+---
+title: Slow queries
+description: An opt-in recorder that logs each query slower than a threshold, with its SQL but none of its values, where it ran and what ran it.
+---
+
+Laravel logs no query, however slow. The recorder logs each one slower than `threshold_ms`, on any
+connection, as one `monolog` record. It is the one part of the package that writes, and only once you turn
+it on under [`slow_queries`](/laravel-mcp-ops/configuration#slow-queries).
+
+The threshold applies to each query on its own, not to the total of a request or job as
+`DB::whenQueryingForLongerThan()` adds them up, so the record names the query that was slow.
+
+## Records
+
+```text title="storage/logs/slow-queries-2026-12-21.log"
+[2026-12-21 14:02:11] production.WARNING: Slow query {"ms":1840.21,"connection":"mysql","sql":"select * from `orders` where `user_id` = ? and `status` = ?","location":"app/Services/OrderService.php:88","origin":"GET orders/{order}"}
+```
+
+| Key | Holds |
+| --- | --- |
+| `ms` | The time of the query, rounded to two decimals. |
+| `connection` | The name of its connection. |
+| `sql` | The SQL with its `?` placeholders. Quoted strings and numbers standing alone are written as `?` too, names in backticks or double quotes stay. |
+| `location` | The first place outside `vendor/` and the entry files, relative to the application, by the rule [`exceptions`](/laravel-mcp-ops/logs#exceptions) groups errors by, or `null`. |
+| `origin` | What ran the query: a request by its method and the URI of its route, never its path; a job by its name, such as `App\Jobs\SyncOrders`; a command as `artisan reports:send`; `null` for anything else. |
+
+No value reaches a record: never the bindings, and a value a raw expression writes into the SQL, such as
+`whereRaw("status = 'paid'")`, becomes `?` as well. The stack is taken without its arguments, and only for
+a query over the threshold.
+
+An origin ends with its request, job or command, so under Octane and in a queue worker it never carries
+over to the next one. A job run inside a request, as `dispatch_sync()` does, is the origin until it ends.
+
+Each record is a `warning` with the message `Slow query`, so it can share a file with your other logs:
+`exceptions` reads from `error` up by default and leaves it out. N+1 queries, which take the queries of a
+request counted together, are not recorded.
+
+## Where records go
+
+Without a `channel`, the records go to a file of their own, `storage/logs/slow-queries.log`, rotated daily
+and kept 14 days, and to no channel of your app. A default channel is often a stack with Slack or a log
+service in it, so turning the recorder on never sends a query out of the server. Name a channel of
+`config/logging.php`, such as the one `laravel.log` is written by, to share a file with your other logs.
+
+Either way the record goes to the handlers of that channel alone: no `MessageLogged` listener, such as the
+breadcrumbs of an error tracker, sees it. A query the channel runs to write a record, as a database log
+does, is not recorded again, and a record the channel cannot write is reported while the query goes on.
+
+## Reading the records
+
+Add the file of its own as a source, and `log-entries` reads the records as they are, with `source`
+`slow-queries`:
+
+```php title="config/mcp-ops.php"
+'sources' => [
+    // ...
+    'slow-queries' => ['format' => 'monolog', 'path' => storage_path('logs/slow-queries.log'), 'rotation' => 'daily'],
+],
+```
+
+Records a named channel writes to `laravel.log` read from the source of that file, with `level` `warning`
+and `phrase` `Slow query`.

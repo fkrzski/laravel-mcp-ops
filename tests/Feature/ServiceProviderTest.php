@@ -16,11 +16,19 @@ use Fkrzski\LaravelMcpOps\Services\Schedule\ScheduleService;
 use Fkrzski\LaravelMcpOps\Support\Health\HealthConfig;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
+use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
 use Fkrzski\LaravelMcpOps\Support\Queues\RedisHorizonHeartbeats;
 use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
 use Fkrzski\LaravelMcpOps\ValueObjects\Health\MonitoredQueue;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
+use Illuminate\Console\Events\CommandFinished;
+use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Queue\Events\JobAttempted;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\ServiceProvider;
 use Monolog\Level;
@@ -151,6 +159,55 @@ it('reads the OPcache of the process for the health tool', function (): void {
 it('reads the heartbeats of Horizon from its Redis', function (): void {
     expect(app(HorizonHeartbeats::class))->toBeInstanceOf(RedisHorizonHeartbeats::class);
 });
+
+/**
+ * How many listeners each event the slow query recorder listens to has.
+ *
+ * @return array<class-string, int>
+ */
+function slowQueryListeners(): array
+{
+    $events = [QueryExecuted::class, RouteMatched::class, RequestHandled::class, JobProcessing::class, JobAttempted::class, CommandStarting::class, CommandFinished::class];
+
+    return array_combine($events, array_map(static fn (string $event): int => count(app('events')->getListeners($event)), $events));
+}
+
+it('records no slow query by default', function (): void {
+    expect(app(SlowQueryConfig::class))->toEqual(new SlowQueryConfig(record: false, thresholdMs: 1000, channel: null));
+});
+
+it('reads the threshold and the channel of slow queries from the config', function (): void {
+    config(['mcp-ops.slow_queries' => ['record' => true, 'threshold_ms' => 250, 'channel' => 'stack']]);
+
+    expect(app(SlowQueryConfig::class))->toEqual(new SlowQueryConfig(record: true, thresholdMs: 250, channel: 'stack'));
+});
+
+it('writes slow queries to a file of their own with an empty channel, as env() reads a variable left empty', function (): void {
+    config(['mcp-ops.slow_queries.channel' => '']);
+
+    expect(app(SlowQueryConfig::class)->channel)->toBeNull();
+});
+
+it('listens to the queries and to what runs them once slow queries are recorded', function (): void {
+    $before = slowQueryListeners();
+    config(['mcp-ops.slow_queries.record' => true]);
+
+    new McpOpsServiceProvider(app())->boot();
+
+    expect(slowQueryListeners())->toBe(array_map(static fn (int $listeners): int => $listeners + 1, $before));
+});
+
+it('registers no listener while slow queries are not recorded', function (?array $slowQueries): void {
+    $before = slowQueryListeners();
+    config(['mcp-ops.slow_queries' => $slowQueries]);
+
+    new McpOpsServiceProvider(app())->boot();
+
+    expect(slowQueryListeners())->toBe($before);
+})->with([
+    'turned off' => [['record' => false, 'threshold_ms' => 1000, 'channel' => null]],
+    'a config published before it existed' => [null],
+]);
 
 it('applies every built-in mask by default', function (): void {
     expect(app(LogRedactionService::class))->toEqual(new LogRedactionService(MaskEnum::cases(), []));

@@ -133,11 +133,12 @@ Publishes `config/mcp-ops.php`, and leaves one you already have untouched.
   Log sources ......................... laravel (monolog, daily), horizon (console, 5 backups)
   Masks ........ secrets, emails, ip_addresses, user_ids, sql_values, call_arguments, 1 custom
   Schedule source ....................................................................... none
+  Slow queries ............................................. over 1000 ms, to slow-queries.log
   Tools .................... log-entries, exceptions, schedule, health, queues (off), requests
 ```
 
-`none` stands for an ability, a schedule source or masks that are not set, and `(off)` for a tool
-switched off under `tools`.
+`none` stands for an ability, a schedule source or masks that are not set, `(off)` for a tool
+switched off under `tools`, and `off` for slow queries that are not recorded.
 
 ## Errors
 

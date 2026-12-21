@@ -8,6 +8,7 @@ use Closure;
 use Fkrzski\LaravelMcpOps\Enums\ToolEnum;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
+use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
 use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
 use Fkrzski\LaravelMcpOps\Support\ToolAccess;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
@@ -24,6 +25,7 @@ final readonly class AboutSection
         private LogRedactionService $logRedactionService,
         private ToolAccess $toolAccess,
         private ScheduleConfig $scheduleConfig,
+        private SlowQueryConfig $slowQueryConfig,
     ) {}
 
     /**
@@ -37,6 +39,7 @@ final readonly class AboutSection
             'Log sources' => $this->logSources(...),
             'Schedule source' => $this->scheduleSource(...),
             'Masks' => $this->masks(...),
+            'Slow queries' => $this->slowQueries(...),
         ];
     }
 
@@ -66,6 +69,17 @@ final readonly class AboutSection
     private function scheduleSource(): string
     {
         return $this->scheduleConfig->source ?? 'none';
+    }
+
+    private function slowQueries(): string
+    {
+        if (! $this->slowQueryConfig->record) {
+            return 'off';
+        }
+
+        $channel = $this->slowQueryConfig->channel;
+
+        return sprintf('over %d ms, to %s', $this->slowQueryConfig->thresholdMs, $channel === null ? 'slow-queries.log' : 'the '.$channel.' channel');
     }
 
     private function masks(): string

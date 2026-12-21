@@ -116,6 +116,24 @@ Every file but `path` may be gzipped, as logrotate leaves it with `compress`: `h
 file cannot be read from its end, so it is inflated whole, 2 MB in memory and the rest in the temporary
 directory of PHP. Reading one needs the `zlib` extension.
 
+## Slow queries
+
+The [recorder of slow queries](/laravel-mcp-ops/slow-queries) is off until you turn it on:
+
+```php title="config/mcp-ops.php"
+'slow_queries' => [
+    'record' => true,
+    'threshold_ms' => 1000,
+    'channel' => null,
+],
+```
+
+| Key | Meaning |
+| --- | --- |
+| `record` | Turns the recorder on. Off, the package listens to no query. |
+| `threshold_ms` | A query that takes longer than this, on its own, is logged. |
+| `channel` | `null` writes `storage/logs/slow-queries.log`, rotated daily and kept 14 days, and no channel of `config/logging.php`. The name of a channel of `config/logging.php` writes there instead. |
+
 ## Limits
 
 How much one answer may hold is set under `limits`, so you can fit it to the context of your agents:

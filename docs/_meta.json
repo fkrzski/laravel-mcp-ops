@@ -6,6 +6,7 @@
     "health",
     "queues",
     "requests",
+    "slow-queries",
     "prompts",
     "masking"
   ]

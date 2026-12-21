@@ -134,6 +134,30 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Slow queries
+    |--------------------------------------------------------------------------
+    |
+    | The one part of the package that writes, and only once turned on: it
+    | logs each query slower than the threshold as a "Slow query" warning,
+    | with its SQL but never the values in it, where in the application it
+    | ran and what ran it.
+    |
+    | - record: turns it on. Off, it listens to no query.
+    | - threshold_ms: a query that takes longer than this is logged.
+    | - channel: null writes storage/logs/slow-queries.log, rotated daily and
+    |   kept 14 days, and no channel of config/logging.php. A channel named
+    |   here, such as the one of laravel.log, gets the records instead.
+    |
+    */
+
+    'slow_queries' => [
+        'record' => false,
+        'threshold_ms' => 1000,
+        'channel' => null,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Masks
     |--------------------------------------------------------------------------
     |

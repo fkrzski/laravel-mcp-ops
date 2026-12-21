@@ -7,6 +7,7 @@ namespace Fkrzski\LaravelMcpOps\Services\Logs;
 use Fkrzski\LaravelMcpOps\Dto\Logs\LogEntryDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\MonologExceptionDto;
 use Fkrzski\LaravelMcpOps\Dto\Logs\MonologRecordDto;
+use Fkrzski\LaravelMcpOps\Support\Locations;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Fkrzski\LaravelMcpOps\Support\Logs\MonologFormat;
 use Illuminate\Support\Str;
@@ -95,27 +96,9 @@ final readonly class MonologRecordService
             message: $this->unescape($thrown[2]),
             thrownAt: $thrownAt,
             frames: $frames,
-            location: $this->location([$thrownAt, ...$frames]),
+            location: new Locations($this->basePath)->first([$thrownAt, ...$frames]),
             causes: $causes,
         );
-    }
-
-    /**
-     * @param  list<string>  $places  The file:line it was thrown at, then those of its stack frames.
-     */
-    private function location(array $places): ?string
-    {
-        $basePath = strtr($this->basePath, '\\', '/').'/';
-
-        foreach ($places as $place) {
-            $place = str_starts_with($place, $basePath) ? substr($place, strlen($basePath)) : $place;
-
-            if (! $this->isOutsideApplication(Str::beforeLast($place, ':'))) {
-                return $place;
-            }
-        }
-
-        return null;
     }
 
     /**
@@ -185,15 +168,5 @@ final readonly class MonologRecordService
     private function isVendorFrame(string $frame): bool
     {
         return str_contains(strtr($frame, '\\', '/'), '/vendor/') || str_starts_with($frame, '[internal function]');
-    }
-
-    /**
-     * A location also passes over the entry files, which every error passes through and would glue unrelated ones together.
-     *
-     * @param  string  $file  Relative to the application when it lies inside it.
-     */
-    private function isOutsideApplication(string $file): bool
-    {
-        return str_contains('/'.$file, '/vendor/') || $file === 'artisan' || str_starts_with($file, 'public/');
     }
 }
