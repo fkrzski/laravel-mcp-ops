@@ -37,6 +37,8 @@ return [
         'queues' => true,
         // Needs a source in the caddy or combined format.
         'requests' => true,
+        // Needs slow_queries.source.
+        'slow-queries' => true,
     ],
 
     /*
@@ -147,6 +149,9 @@ return [
     | - channel: null writes storage/logs/slow-queries.log, rotated daily and
     |   kept 14 days, and no channel of config/logging.php. A channel named
     |   here, such as the one of laravel.log, gets the records instead.
+    | - source: the monolog source above the slow-queries tool reads the
+    |   records from, such as one at storage/logs/slow-queries.log with the
+    |   daily rotation, whether or not record is on. Null hides the tool.
     |
     */
 
@@ -154,6 +159,7 @@ return [
         'record' => false,
         'threshold_ms' => 1000,
         'channel' => null,
+        'source' => null,
     ],
 
     /*
@@ -199,15 +205,15 @@ return [
         // The text of a page of log entries, of the samples of the exceptions tool and of the exceptions of failed jobs.
         'page_characters' => 40_000,
         // A level or phrase that rarely matches would otherwise read a whole file of several GB in one call.
-        // The exceptions and requests tools read the whole period, so they count only as far back as this lets them.
+        // The exceptions, requests and slow-queries tools read the whole period, so they count only as far back as this lets them.
         'scan_bytes' => 128 * 1024 * 1024,
         // One entry with its stack trace.
         'entry_characters' => 8_000,
-        // One line of an entry, and the message of an exceptions group.
+        // One line of an entry, the message of an exceptions group and the SQL of a slow-queries group.
         'line_characters' => 2_000,
         // One stack frame.
         'frame_characters' => 300,
-        // Groups of the exceptions tool.
+        // Groups of the exceptions and slow-queries tools.
         'default_groups' => 10,
         'max_groups' => 30,
         // Failed jobs on a page of the queues tool, and the jobs its metrics list.

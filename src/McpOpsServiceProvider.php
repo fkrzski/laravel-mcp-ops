@@ -120,11 +120,13 @@ final class McpOpsServiceProvider extends ServiceProvider
         $this->app->bind(SlowQueryConfig::class, static function (Application $app): SlowQueryConfig {
             $config = self::config($app);
             $channel = $config->get('mcp-ops.slow_queries.channel');
+            $source = $config->get('mcp-ops.slow_queries.source');
 
             return new SlowQueryConfig(
                 record: $config->boolean('mcp-ops.slow_queries.record', false),
                 thresholdMs: $config->integer('mcp-ops.slow_queries.threshold_ms', 1000),
                 channel: is_string($channel) && $channel !== '' ? $channel : null,
+                source: is_string($source) && $source !== '' ? $source : null,
             );
         });
 

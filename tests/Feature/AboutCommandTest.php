@@ -37,7 +37,7 @@ it('renders the section under its own heading', function (): void {
 
 it('shows the default config', function (): void {
     expect(mcpOpsAboutSection())->toBe([
-        'tools' => 'log-entries, exceptions, schedule, health, queues, requests',
+        'tools' => 'log-entries, exceptions, schedule, health, queues, requests, slow-queries',
         'ability' => 'none',
         'log_sources' => 'laravel (monolog, 0 backups)',
         'schedule_source' => 'none',
@@ -61,7 +61,7 @@ it('shows the ability, the sources and the masks configured', function (): void 
     ]);
 
     expect(mcpOpsAboutSection())->toBe([
-        'tools' => 'log-entries, exceptions, schedule, health, queues, requests',
+        'tools' => 'log-entries, exceptions, schedule, health, queues, requests, slow-queries',
         'ability' => 'read-logs',
         'log_sources' => 'laravel (monolog, daily), horizon (console, 5 backups), server (caddy, 5 backups), edge (caddy, caddy)',
         'schedule_source' => 'horizon',
@@ -73,7 +73,7 @@ it('shows the ability, the sources and the masks configured', function (): void 
 it('marks a tool switched off', function (): void {
     config(['mcp-ops.tools.log-entries' => false]);
 
-    expect(mcpOpsAboutSection()['tools'])->toBe('log-entries (off), exceptions, schedule, health, queues, requests');
+    expect(mcpOpsAboutSection()['tools'])->toBe('log-entries (off), exceptions, schedule, health, queues, requests, slow-queries');
 });
 
 it('says when no mask applies', function (): void {

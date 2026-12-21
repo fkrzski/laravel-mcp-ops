@@ -9,6 +9,7 @@ use Fkrzski\LaravelMcpOps\Mcp\Servers\OpsServer;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Health\HealthTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Logs\ExceptionsTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Logs\LogEntriesTool;
+use Fkrzski\LaravelMcpOps\Mcp\Tools\Queries\SlowQueriesTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Queues\QueuesTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Requests\RequestsTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Schedule\ScheduleTool;
@@ -29,10 +30,11 @@ it('offers every tool', function (): void {
     config([
         'mcp-ops.sources.server' => ['format' => 'caddy', 'path' => storage_path('logs/server.log')],
         'mcp-ops.schedule.source' => 'laravel',
+        'mcp-ops.slow_queries.source' => 'laravel',
     ]);
     fakeHorizon();
 
-    OpsServer::tools()->assertRegistered([LogEntriesTool::class, ExceptionsTool::class, ScheduleTool::class, HealthTool::class, QueuesTool::class, RequestsTool::class]);
+    OpsServer::tools()->assertRegistered([LogEntriesTool::class, ExceptionsTool::class, ScheduleTool::class, HealthTool::class, QueuesTool::class, RequestsTool::class, SlowQueriesTool::class]);
 });
 
 it('offers both prompts', function (): void {

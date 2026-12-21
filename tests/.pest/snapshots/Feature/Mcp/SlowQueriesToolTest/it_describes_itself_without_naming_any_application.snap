@@ -1,0 +1,40 @@
+{
+    "name": "slow-queries",
+    "title": "Slow Queries Tool",
+    "description": "Groups the slow queries of this application over a period by their SQL, from the records of its slow query recorder: for each connection and SQL, how many queries were slow, per day and, over a single day, per hour, their total time, their p50, p95 and slowest times, and the five places in the application and the five requests, jobs or commands that ran the most of them. Start here to find the queries that load the database most, then read the requests or the errors of the same days. The SQL holds ? for its values, which never reach the records.",
+    "inputSchema": {
+        "properties": {
+            "from": {
+                "description": "First day to count, Y-m-d. Defaults to until, and a period of one day also counts each group per hour in perHour. meta.oldestDay tells the oldest day the log still holds.",
+                "type": "string"
+            },
+            "until": {
+                "description": "Last day to count, Y-m-d, counted whole. Defaults to today.",
+                "type": "string"
+            },
+            "sort": {
+                "description": "total lists the groups whose queries took the most time together first, count the most frequent, p95 the slowest.",
+                "default": "total",
+                "enum": [
+                    "total",
+                    "count",
+                    "p95"
+                ],
+                "type": "string"
+            },
+            "limit": {
+                "description": "Most groups to list; totalGroups tells how many the period holds. Counting stops after reading 128 MB of log, and meta.incomplete then says so.",
+                "default": 10,
+                "minimum": 1,
+                "maximum": 30,
+                "type": "integer"
+            }
+        },
+        "type": "object"
+    },
+    "annotations": {
+        "title": "Slow Queries Tool",
+        "readOnlyHint": true,
+        "idempotentHint": true
+    }
+}
