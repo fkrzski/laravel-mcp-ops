@@ -16,6 +16,7 @@ use Fkrzski\LaravelMcpOps\Exceptions\Logs\UnreadableLogException;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogReaderService;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
+use Fkrzski\LaravelMcpOps\Support\Percentiles;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
@@ -181,30 +182,12 @@ final readonly class RequestGroupService
             requests: $group['requests'],
             statuses: $group['statuses'],
             errorStatuses: $errorStatuses,
-            p50Ms: $durations === [] ? null : $this->milliseconds($this->nearestRank($durations, 50)),
-            p95Ms: $durations === [] ? null : $this->milliseconds($this->nearestRank($durations, 95)),
-            maxMs: $durations === [] ? null : $this->milliseconds($this->nearestRank($durations, 100)),
-            p50Bytes: $sizes === [] ? null : $this->nearestRank($sizes, 50),
-            maxBytes: $sizes === [] ? null : $this->nearestRank($sizes, 100),
+            p50Ms: $durations === [] ? null : $this->milliseconds(Percentiles::nearestRank($durations, 50)),
+            p95Ms: $durations === [] ? null : $this->milliseconds(Percentiles::nearestRank($durations, 95)),
+            maxMs: $durations === [] ? null : $this->milliseconds(Percentiles::nearestRank($durations, 100)),
+            p50Bytes: $sizes === [] ? null : Percentiles::nearestRank($sizes, 50),
+            maxBytes: $sizes === [] ? null : Percentiles::nearestRank($sizes, 100),
         );
-    }
-
-    /**
-     * The value at the percentile by the nearest rank.
-     *
-     * @template TValue of int|float
-     *
-     * @param  list<TValue>  $sorted  Lowest first, at least one.
-     * @return TValue
-     */
-    private function nearestRank(array $sorted, int $percentile): int|float
-    {
-        return $sorted[$this->rank($percentile, count($sorted)) - 1];
-    }
-
-    private function rank(int $percentile, int $count): int
-    {
-        return (int) ceil($percentile * $count / 100);
     }
 
     private function milliseconds(float $seconds): float

@@ -1,6 +1,6 @@
 ---
 title: Slow queries
-description: An opt-in recorder that logs each query slower than a threshold, with its SQL but none of its values, where it ran and what ran it.
+description: An opt-in recorder that logs each query slower than a threshold without its values, and the slow-queries tool that groups them by their SQL.
 ---
 
 Laravel logs no query, however slow. The recorder logs each one slower than `threshold_ms`, on any
@@ -48,15 +48,59 @@ does, is not recorded again, and a record the channel cannot write is reported w
 
 ## Reading the records
 
-Add the file of its own as a source, and `log-entries` reads the records as they are, with `source`
-`slow-queries`:
+Add the file of its own as a source and name it in `slow_queries.source`, and `slow-queries` shows up:
 
 ```php title="config/mcp-ops.php"
 'sources' => [
     // ...
     'slow-queries' => ['format' => 'monolog', 'path' => storage_path('logs/slow-queries.log'), 'rotation' => 'daily'],
 ],
+
+'slow_queries' => [
+    // ...
+    'source' => 'slow-queries',
+],
 ```
 
-Records a named channel writes to `laravel.log` read from the source of that file, with `level` `warning`
-and `phrase` `Slow query`.
+Records a named channel writes to `laravel.log` read from the source of that file, such as `laravel`: only
+the `Slow query` records count, and the rest of the file is passed over. The source is read whether
+`record` is on or not, so the records written before you turned it off still count. `log-entries` reads
+them one by one, from `slow-queries`, or from a shared file with `level` `warning` and `phrase` `Slow query`.
+
+## Groups
+
+`slow-queries` groups the records of a period by their connection and SQL, the way `requests` groups the
+requests by route:
+
+```json
+{
+  "connection": "mysql",
+  "sql": "select * from `orders` where `user_id` = ? and `status` in (?)",
+  "queries": 412,
+  "perDay": {"2026-12-20": 180, "2026-12-21": 232},
+  "perHour": null,
+  "totalMs": 498806.4,
+  "p50Ms": 1210.5,
+  "p95Ms": 3302.18,
+  "maxMs": 5120.02,
+  "locations": {"app/Services/OrderService.php:88": 400, "app/Jobs/SyncOrders.php:31": 12},
+  "origins": {"GET orders/{order}": 390, "App\\Jobs\\SyncOrders": 22}
+}
+```
+
+- A list of placeholders collapses to one, `in (?, ?, ?)` to `in (?)`, as do the rows of an insert,
+  `values (?, ?), (?, ?)` to `values (?, ?)`, and any run of whitespace becomes one space, so a query
+  that only takes more ids or rows lands in the same group.
+- `totalMs` adds up the times of the group, and `p50Ms`, `p95Ms` and `maxMs` take them by the nearest
+  rank, in milliseconds. Only the queries over the threshold were recorded, so none of them tells how
+  fast the other runs of the same SQL were.
+- `locations` and `origins` list the five that ran the most queries of the group, with their counts. A
+  query without one only counts in `queries`.
+- `perHour` counts a period of one day per hour, and is `null` for a longer one.
+- `sort` puts first the groups whose queries took the most time together (`total`, the default), the
+  most frequent (`count`) or the slowest (`p95`): a query of 1.2 s run 400 times weighs more than one of
+  9 s run once.
+
+`sql`, `location` and `origin` go through the [masks](/laravel-mcp-ops/masking) like all log text, and
+`sql` is cut at `line_characters`. Counting reads the whole period, so it stops after `scan_bytes` of log,
+and `meta.incomplete` and `meta.readBackTo` then tell how far back it got.

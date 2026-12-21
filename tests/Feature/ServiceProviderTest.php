@@ -173,19 +173,25 @@ function slowQueryListeners(): array
 }
 
 it('records no slow query by default', function (): void {
-    expect(app(SlowQueryConfig::class))->toEqual(new SlowQueryConfig(record: false, thresholdMs: 1000, channel: null));
+    expect(app(SlowQueryConfig::class))->toEqual(new SlowQueryConfig(record: false, thresholdMs: 1000, channel: null, source: null));
 });
 
-it('reads the threshold and the channel of slow queries from the config', function (): void {
-    config(['mcp-ops.slow_queries' => ['record' => true, 'threshold_ms' => 250, 'channel' => 'stack']]);
+it('reads the threshold, the channel and the source of slow queries from the config', function (): void {
+    config(['mcp-ops.slow_queries' => ['record' => true, 'threshold_ms' => 250, 'channel' => 'stack', 'source' => 'slow-queries']]);
 
-    expect(app(SlowQueryConfig::class))->toEqual(new SlowQueryConfig(record: true, thresholdMs: 250, channel: 'stack'));
+    expect(app(SlowQueryConfig::class))->toEqual(new SlowQueryConfig(record: true, thresholdMs: 250, channel: 'stack', source: 'slow-queries'));
 });
 
 it('writes slow queries to a file of their own with an empty channel, as env() reads a variable left empty', function (): void {
     config(['mcp-ops.slow_queries.channel' => '']);
 
     expect(app(SlowQueryConfig::class)->channel)->toBeNull();
+});
+
+it('hides the slow-queries tool with an empty source, as env() reads a variable left empty', function (): void {
+    config(['mcp-ops.slow_queries.source' => '']);
+
+    expect(app(SlowQueryConfig::class)->source)->toBeNull();
 });
 
 it('listens to the queries and to what runs them once slow queries are recorded', function (): void {

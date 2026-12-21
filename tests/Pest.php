@@ -30,6 +30,9 @@ use Laravel\Horizon\Contracts\SupervisorRepository;
 use Laravel\Horizon\Contracts\WorkloadRepository;
 use Laravel\Mcp\Request;
 use Mockery\MockInterface;
+use Monolog\Formatter\LineFormatter;
+use Monolog\Level;
+use Monolog\LogRecord;
 use Tests\Fixtures\ArrayHorizonHeartbeats;
 use Tests\TestCase;
 
@@ -47,6 +50,7 @@ function showEveryTool(): void
     config([
         'mcp-ops.sources.server' => ['format' => 'caddy', 'path' => storage_path('logs/server.log')],
         'mcp-ops.schedule.source' => 'laravel',
+        'mcp-ops.slow_queries.source' => 'laravel',
     ]);
     fakeHorizon();
 }
@@ -151,6 +155,27 @@ function exceptionLogRecord(string $time, string $class, string $message, string
 function exceptionLogCause(string $class, string $message, string $thrownAt, array $frames = []): string
 {
     return "\n[previous exception] [object] ({$class}(code: 0): {$message} at {$thrownAt})\n".monologLogTrace($frames);
+}
+
+/**
+ * A record of the slow query recorder as Laravel's formatter writes it, which turns the escaped line breaks of the context back into line breaks.
+ *
+ * @param  array<string, mixed>  $context  Keys set over the defaults.
+ * @param  list<string>  $without  Keys of the context to leave out.
+ * @param  array<string, mixed>  $extra  What a processor adds, such as the Context of Laravel.
+ */
+function slowQueryLogRecord(string $time, array $context = [], array $without = [], array $extra = [], string $message = 'Slow query'): string
+{
+    $context = Arr::except([
+        'ms' => 1_500.0,
+        'connection' => 'mysql',
+        'sql' => 'select * from `orders` where `id` = ?',
+        'location' => 'app/Services/OrderService.php:88',
+        'origin' => 'GET orders/{order}',
+        ...$context,
+    ], $without);
+
+    return new LineFormatter(null, 'Y-m-d H:i:s', true, true, true)->format(new LogRecord(CarbonImmutable::parse($time), 'production', Level::Warning, $message, $context, $extra));
 }
 
 /**

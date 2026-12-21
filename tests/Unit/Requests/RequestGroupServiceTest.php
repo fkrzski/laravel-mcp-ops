@@ -15,13 +15,14 @@ use Fkrzski\LaravelMcpOps\Services\Logs\LogReaderService;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
 use Fkrzski\LaravelMcpOps\Services\Requests\RequestGroupService;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
+use Fkrzski\LaravelMcpOps\Support\Percentiles;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 
-mutates(RequestGroupService::class, UnroutedGroupEnum::class);
+mutates(RequestGroupService::class, UnroutedGroupEnum::class, Percentiles::class);
 
 beforeEach(function (): void {
     $this->logDirectory = logDirectory();

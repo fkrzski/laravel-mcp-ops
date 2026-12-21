@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `SlowQueryRecorder` logs each query slower than `mcp-ops.slow_queries.threshold_ms` as a `warning` record `Slow query` with its time, connection, SQL without values, location and origin, to `storage/logs/slow-queries.log` or to the `channel` named. It stays off until `record` turns it on, and `php artisan about` shows its threshold and channel ([#22](https://github.com/fkrzski/laravel-mcp-ops/issues/22)).
+- `slow-queries` (`SlowQueriesTool`) groups the `Slow query` records of the source named in `mcp-ops.slow_queries.source` by connection and SQL, with their count per day, their total, p50, p95 and slowest times, and the five places and origins that ran the most of them. A list of placeholders, the rows of an insert and a run of whitespace each count as one, so a query that takes more ids lands in the same group ([#23](https://github.com/fkrzski/laravel-mcp-ops/issues/23)).
 
 ## [0.2.0] - 2026-12-16
 
