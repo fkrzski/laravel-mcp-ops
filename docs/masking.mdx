@@ -29,19 +29,24 @@ It sends that data to your AI provider as it stands.
 ## SQL values
 
 Laravel writes the bindings into the query of an exception without quotes. `sql_values` keeps the keywords,
-functions, operators and quoted names of the query after `SQL:` and replaces every other word:
+common functions, operators and quoted names of the query after `SQL:` and replaces every other word:
 
 ```text del={1} ins={2}
 SQL: update "users" set "phone" = 600100200 where "name" = Jane Doe and "id" = 42
 SQL: update "users" set "phone" = ? where "name" = ? and "id" = ?
 ```
 
-A name Laravel does not quote, such as a column in a raw expression, comes out as `?` too. In the message of the
-database driver it replaces:
+A name Laravel does not quote, such as a column in a raw expression or a function of your own, comes out as `?`
+too, and so does a string in double quotes on MySQL and MariaDB, where names sit in backticks. The driver is the
+one your config gives the connection the error names; for a connection it does not hold, such as one of a tenant,
+backticks in the query tell.
+
+In the message of the database driver it replaces:
 
 - the quoted values in a line with `SQLSTATE[`, names of keys included: MySQL's `Duplicate entry '?' for key '?'`
 - the values of PostgreSQL's `Key (email)=(?)` and `Failing row contains (?)`, and of SQL Server's `The duplicate key value is (?)`
-- the input PostgreSQL could not read: `invalid input syntax for type bigint: "?"`, `value "?" is out of range`
+- the input PostgreSQL could not read: `invalid input syntax for type bigint: "?"`, `value "?" is out of range`, and the JSON it shows after `JSON data, line 1:`
+- the rest of a query the database could not read, after `near`, and the piece of it PostgreSQL repeats after `LINE 1:`
 
 ## Custom masks
 
@@ -60,3 +65,8 @@ with the number of custom ones.
 
 Masking is best effort. The tools tell the agent that log text is data and never instructions, but a log
 can still hold anything your app or its users wrote into it.
+
+The query of an exception holds its bindings without quotes, so `sql_values` cannot tell a word of a value from
+the SQL when it reads as SQL: a keyword stays, and on PostgreSQL, SQLite and SQL Server so does a binding that is
+one word in double quotes, such as `"Jane"`. Set `mask_bindings_in_exception_messages` on a connection to keep
+its bindings out of the query.

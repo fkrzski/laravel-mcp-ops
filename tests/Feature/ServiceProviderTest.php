@@ -216,11 +216,14 @@ it('registers no listener while slow queries are not recorded', function (?array
 ]);
 
 it('applies every built-in mask by default', function (): void {
+    config(['database.connections' => []]);
+
     expect(app(LogRedactionService::class))->toEqual(new LogRedactionService(MaskEnum::cases(), []));
 });
 
 it('turns masks off and adds the custom ones from the config', function (): void {
     config([
+        'database.connections' => [],
         'mcp-ops.masks' => ['secrets' => true, 'emails' => false, 'ip_addresses' => false, 'user_ids' => true, 'sql_values' => false, 'call_arguments' => false],
         'mcp-ops.custom_masks' => ['~order-\d+~' => '[order]'],
     ]);
@@ -233,6 +236,18 @@ it('keeps a mask missing from an older published config on', function (): void {
 
     expect(app(LogRedactionService::class)->masks)->not->toContain(MaskEnum::Secrets)
         ->toContain(MaskEnum::CallArguments);
+});
+
+it('tells the masks the driver of each connection', function (): void {
+    config(['database.connections' => [
+        'nothing' => null,
+        'shop' => ['driver' => 'mysql', 'url' => null],
+        'heroku' => ['driver' => 'mysql', 'url' => 'postgres://user:pass@localhost/shop'],
+        'malformed' => ['driver' => 'mariadb', 'url' => 'mysql://user:pa/ss@:x/shop'],
+        'driverless' => ['database' => 'shop'],
+    ]]);
+
+    expect(app(LogRedactionService::class))->toEqual(new LogRedactionService(MaskEnum::cases(), [], ['shop' => 'mysql', 'heroku' => 'pgsql', 'malformed' => 'mariadb']));
 });
 
 it('publishes the config file', function (): void {

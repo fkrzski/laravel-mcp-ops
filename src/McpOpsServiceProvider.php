@@ -28,7 +28,9 @@ use Illuminate\Config\Repository as ConfigRepository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Console\AboutCommand;
+use Illuminate\Support\ConfigurationUrlParser;
 use Illuminate\Support\ServiceProvider;
+use InvalidArgumentException;
 use Laravel\Horizon\Horizon;
 
 final class McpOpsServiceProvider extends ServiceProvider
@@ -148,7 +150,7 @@ final class McpOpsServiceProvider extends ServiceProvider
             /** @var array<string, string> $customMasks */
             $customMasks = $config->array('mcp-ops.custom_masks');
 
-            return new LogRedactionService($masks, $customMasks);
+            return new LogRedactionService($masks, $customMasks, self::connectionDrivers($config));
         });
     }
 
@@ -169,6 +171,36 @@ final class McpOpsServiceProvider extends ServiceProvider
                 InstallCommand::class,
             ]);
         }
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function connectionDrivers(ConfigRepository $config): array
+    {
+        $parser = new ConfigurationUrlParser;
+        $drivers = [];
+
+        /** @var array<string, array<string, mixed>|null> $connections */
+        $connections = $config->array('database.connections', []);
+
+        foreach ($connections as $name => $connection) {
+            if ($connection === null) {
+                continue;
+            }
+
+            try {
+                $connection = $parser->parseConfiguration($connection);
+            } catch (InvalidArgumentException) {
+                // A malformed URL fails the queries of its connection, but not the tools that read their errors.
+            }
+
+            if (is_string($connection['driver'] ?? null)) {
+                $drivers[$name] = $connection['driver'];
+            }
+        }
+
+        return $drivers;
     }
 
     private static function config(Application $app): ConfigRepository

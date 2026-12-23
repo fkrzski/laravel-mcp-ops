@@ -83,13 +83,6 @@ final readonly class LogSource
         return new self($name, $format, $path, $rotation, $backups, $durationUnit);
     }
 
-    /**
-     * @template TExpected of LogFormatEnum
-     *
-     * @param  TExpected  ...$formats
-     *
-     * @phpstan-assert-if-true self<TExpected> $this
-     */
     public function isInFormat(LogFormatEnum ...$formats): bool
     {
         return in_array($this->format, $formats, true);

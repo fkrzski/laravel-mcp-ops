@@ -139,6 +139,64 @@ it('masks the values a database error carries', function (string $text, string $
     ],
 ]);
 
+it('masks a string in double quotes in a query of MySQL or MariaDB', function (string $connection, string $sql, string $masked): void {
+    $redaction = new LogRedactionService([MaskEnum::SqlValues], [], ['shop' => 'mysql', 'reports' => 'mariadb', 'tidb' => 'tidb']);
+
+    expect($redaction->redact("no such column (Connection: {$connection}, SQL: {$sql})"))->toBe("no such column (Connection: {$connection}, SQL: {$masked})");
+})->with([
+    'a word, by the driver of the connection' => ['shop', 'select * from shops where name = "Jane"', 'select * from ? where ? = ?'],
+    'on MariaDB' => ['reports', 'select * from `shops` where `name` = "Jane"', 'select * from `shops` where `name` = ?'],
+    'on a read connection, with its host' => ['shop::read, Host: 10.0.0.1, 10.0.0.2, Port: 3306, Database: shop', 'select * from `shops` where `name` = "Jane"', 'select * from `shops` where `name` = ?'],
+    'on a connection the config does not hold, by its backticks' => ['tenant', 'select * from `shops` where `name` = "Jane"', 'select * from `shops` where `name` = ?'],
+    'on a driver of its own, by its backticks' => ['tidb', 'select * from `shops` where `name` = "Jane"', 'select * from `shops` where `name` = ?'],
+    'a string that reads as SQL' => ['shop', 'select * from `shops` where `name` in ("Jane and Doe(x)", "a, b") and `id` = 1', 'select * from `shops` where `name` in (?, ?) and `id` = ?'],
+    'a string next to its operator' => ['shop', 'select * from `shops` where name="Jane and Doe(x)" and `id` = 1', 'select * from `shops` where ? and `id` = ?'],
+    'quotes in a string' => ['shop', 'select * from `shops` where `a` = "a""b" and `b` = "a\\"b" and `c` = "" and `d` = \'say "hi"\'', "select * from `shops` where `a` = ? and `b` = ? and `c` = ? and `d` = '?'"],
+    'a string that never closes' => ['shop', 'select * from `shops` where `name` = "Jane and Doe', 'select * from `shops` where `name` = ?'],
+    'quotes in a binding' => ['shop', 'update `shops` set `meta` = {"name": "Jane, Doe"}, `size` = 5" where `id` = 1', 'update `shops` set `meta` = ?, `size` = ? where `id` = ?'],
+    'as the context of a record escapes them' => ['shop', 'select * from `shops` where `name` = \"Jane and Doe\" and `id` = 1', 'select * from `shops` where `name` = ? and `id` = ?'],
+]);
+
+it('keeps the names in double quotes in a query of another database', function (string $connection, string $sql, string $masked): void {
+    $redaction = new LogRedactionService([MaskEnum::SqlValues], [], ['shop' => 'pgsql', 'local' => 'sqlite', 'erp' => 'sqlsrv']);
+
+    expect($redaction->redact("no such column (Connection: {$connection}, SQL: {$sql})"))->toBe("no such column (Connection: {$connection}, SQL: {$masked})");
+})->with([
+    'PostgreSQL, whatever backticks a binding holds' => ['shop', 'select "id" from "shops" where "name" = `Jane`s', 'select "id" from "shops" where "name" = ?'],
+    'SQLite' => ['local', 'select "id" from `shops` where "name" = Jane', 'select "id" from `shops` where "name" = ?'],
+    'SQL Server' => ['erp', 'select "id" from [shops] where "name" = `Jane`s', 'select "id" from [shops] where "name" = ?'],
+    'a connection the config does not hold' => ['tenant', 'select "id" from "shops" where "name" = Jane', 'select "id" from "shops" where "name" = ?'],
+]);
+
+it('masks the whole of a value that reads as SQL or as the end of itself', function (string $text, string $masked): void {
+    $redaction = new LogRedactionService([MaskEnum::SqlValues], [], ['shop' => 'mysql', 'erp' => 'pgsql']);
+
+    expect($redaction->redact($text))->toBe($masked);
+})->with([
+    'a binding that ends as a function' => ['(Connection: shop, SQL: insert into `t` (`a`) values (Doe Jane(admin)))', '(Connection: shop, SQL: insert into `t` (`a`) values (?(?)))'],
+    'a string next to its operator' => ["(Connection: erp, SQL: select \"a\" from \"t\" where a='Doe Jane(x)' and b = E'Doe Jane(x)' and \"c\" = 1)", '(Connection: erp, SQL: select "a" from "t" where ? and ? = ? and "c" = ?)'],
+    'a string that ends in a backslash' => ["(Connection: erp, SQL: select \"a\" from \"t\" where \"b\" = 'C:\\' and \"c\" = 'say \"jane\" x')", "(Connection: erp, SQL: select \"a\" from \"t\" where \"b\" = '?' and \"c\" = '?')"],
+    'a list in JSON' => ['(Connection: erp, SQL: insert into "t" ("a", "b") values (["x","jane","y"], 1))', '(Connection: erp, SQL: insert into "t" ("a", "b") values (?, ?))'],
+    'an object in JSON' => ['(Connection: erp, SQL: insert into "t" ("a", "b") values ({"a": [1, "jane)", {"b": "x\"]"}], "c": "jane", "d": 1}, 1))', '(Connection: erp, SQL: insert into "t" ("a", "b") values (?, ?))'],
+    'JSON as the context of a record escapes it' => ['SQL: insert into \"t\" (\"a\", \"b\") values ([\"x\\\\\\\\\",\"jane\",\"it\\\\\\"s\",\n true], 1)', 'SQL: insert into \"t\" (\"a\", \"b\") values (?, ?)'],
+    'JSON that never closes' => ['(Connection: erp, SQL: insert into "t" ("a", "b") values ([true, "jane", "x, 1))', '(Connection: erp, SQL: insert into "t" ("a", "b") values (?)'],
+    'words in double quotes' => ['(Connection: erp, SQL: insert into "t" ("a", "b", "c") values (Jane "Doe" Smith, "Doe" Jane, Jane "Doe"))', '(Connection: erp, SQL: insert into "t" ("a", "b", "c") values (?, ?, ?))'],
+    "MySQL's duplicate entry" => ["SQLSTATE[23000]: 1062 Duplicate entry 'Doe 'n' Jane\n' for key 'jane' Doe' for key 't.a' (Connection: shop, SQL: x)", "SQLSTATE[23000]: 1062 Duplicate entry '?' for key '?' (Connection: shop, SQL: ?)"],
+    "MySQL's incorrect value" => ["SQLSTATE[HY000]: 1366 Incorrect integer value: 'Doe 'n'\nJane' for column 'age' at row 1 at /app/Connection.php:571)", "SQLSTATE[HY000]: 1366 Incorrect integer value: '?' for column '?' at row 1 at /app/Connection.php:571)"],
+    "MySQL's syntax error" => ["SQLSTATE[42000]: 1064 the right syntax to use near ''Doe\n Jane' x' at line 2 (Connection: shop, SQL: x)", "SQLSTATE[42000]: 1064 the right syntax to use near '?' at line 2 (Connection: shop, SQL: ?)"],
+    "PostgreSQL's invalid input" => ["SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: \"Doe \"x\" y\nJane\"\nCONTEXT:  unnamed portal parameter \$1 = 'Doe\nJane' (Connection: erp, SQL: x)", "SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: \"?\"\nCONTEXT:  unnamed portal parameter ? (Connection: erp, SQL: ?)"],
+    "PostgreSQL's invalid input as the context of a record escapes it" => ['SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: \"jane\"\nLINE 1: select \'jane\'\n               ^ (Connection: erp, SQL: x)', 'SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: \"?\"\nLINE 1: ?\n               ^ (Connection: erp, SQL: ?)'],
+    "PostgreSQL's invalid JSON" => ["DETAIL:  Token \"jane\". x\" is invalid.\nCONTEXT:  JSON data, line 1: {\"a\": jane... (Connection: erp, SQL: x)", "DETAIL:  Token \"?\" is invalid.\nCONTEXT:  JSON data, line 1: ? (Connection: erp, SQL: ?)"],
+    'what PostgreSQL expected in it' => ['DETAIL:  Expected string or "}", but found "jane".', 'DETAIL:  Expected string or "}", but found "?".'],
+    'the line PostgreSQL repeats' => ["ERROR:  column \"nope\" does not exist\nLINE 1: ...ne' and nope = 'Doe(x)...\n                   ^\nHINT:  Perhaps you meant \"t.name\".", "ERROR:  column \"nope\" does not exist\nLINE 1: ?\n                   ^\nHINT:  Perhaps you meant \"t.name\"."],
+    'where PostgreSQL stopped reading' => ["ERROR:  unterminated quoted string at or near \"'Doe \"x\"\nJane\"\nLINE 1: x", "ERROR:  unterminated quoted string at or near \"'?'\"\nLINE 1: ?"],
+    'the keyword PostgreSQL stopped at' => ["ERROR:  syntax error at or near \"from\"\nLINE 1: x", "ERROR:  syntax error at or near \"from\"\nLINE 1: ?"],
+    'the name PostgreSQL stopped at' => ["ERROR:  syntax error at or near \"\"shops\"\"\nLINE 1: x", "ERROR:  syntax error at or near \"\"shops\"\"\nLINE 1: ?"],
+    'where SQLite stopped reading' => ['SQLSTATE[HY000]: General error: 1 near "jane": syntax error (Connection: x, SQL: x)', 'SQLSTATE[HY000]: General error: 1 near "?": syntax error (Connection: x, SQL: ?)'],
+    "PostgreSQL's duplicate key" => ["DETAIL:  Key (a)=(Doe). (x)\nJane) already exists.", 'DETAIL:  Key (a)=(?) already exists.'],
+    "PostgreSQL's failing row" => ["DETAIL:  Failing row contains (1, Doe). x\nJane). (Connection: erp, SQL: x)", 'DETAIL:  Failing row contains (?). (Connection: erp, SQL: ?)'],
+]);
+
 it('masks a query exception as Laravel logs it, but keeps where it was thrown', function (string $message, string $cause, string $masked): void {
     $record = exceptionLogRecord('2026-11-05 10:00:00', UniqueConstraintViolationException::class, $message, '/app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:838', [
         '/app/app/Http/Controllers/SignupController.php(21): Illuminate\\Database\\Connection->insert()',
