@@ -6,6 +6,7 @@ namespace Fkrzski\LaravelMcpOps\Recorders;
 
 use Fkrzski\LaravelMcpOps\Support\Locations;
 use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
+use Fkrzski\LaravelMcpOps\Support\Queries\SqlValues;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Events\QueryExecuted;
@@ -16,9 +17,6 @@ use Throwable;
 
 final class SlowQueryRecorder
 {
-    /** A quoted string or a number standing alone, but never what sits in backticks or double quotes, which are names. */
-    private const string VALUE = '~(?:`(?:[^`]++|``)*+`|"(?:[^"]++|"")*+")(*SKIP)(*FAIL)|\'(?:[^\'\\\\]++|\\\\.|\'\')*+(?:\'|\z)|(?<![\w.\x80-\xff])(?:0x[\da-f]++|\d++(?:\.\d*+)?(?:e[-+]?\d++)?|\.\d++)(?![\w\x80-\xff])~i';
-
     private bool $writing = false;
 
     /**
@@ -52,7 +50,7 @@ final class SlowQueryRecorder
             $this->logger()->warning('Slow query', [
                 'ms' => round($event->time, 2),
                 'connection' => $event->connectionName,
-                'sql' => preg_replace(self::VALUE, '?', $event->sql),
+                'sql' => SqlValues::hide($event),
                 'location' => $this->location(),
                 'origin' => $this->origins->current(),
             ]);
