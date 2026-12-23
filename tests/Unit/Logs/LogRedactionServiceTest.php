@@ -139,6 +139,35 @@ it('masks the values a database error carries', function (string $text, string $
     ],
 ]);
 
+it('masks a string in double quotes in a query of MySQL or MariaDB', function (string $connection, string $sql, string $masked): void {
+    $redaction = new LogRedactionService([MaskEnum::SqlValues], [], ['shop' => 'mysql', 'reports' => 'mariadb', 'tidb' => 'tidb']);
+
+    expect($redaction->redact("no such column (Connection: {$connection}, SQL: {$sql})"))->toBe("no such column (Connection: {$connection}, SQL: {$masked})");
+})->with([
+    'a word, by the driver of the connection' => ['shop', 'select * from shops where name = "Jane"', 'select * from ? where ? = ?'],
+    'on MariaDB' => ['reports', 'select * from `shops` where `name` = "Jane"', 'select * from `shops` where `name` = ?'],
+    'on a read connection, with its host' => ['shop::read, Host: 10.0.0.1, 10.0.0.2, Port: 3306, Database: shop', 'select * from `shops` where `name` = "Jane"', 'select * from `shops` where `name` = ?'],
+    'on a connection the config does not hold, by its backticks' => ['tenant', 'select * from `shops` where `name` = "Jane"', 'select * from `shops` where `name` = ?'],
+    'on a driver of its own, by its backticks' => ['tidb', 'select * from `shops` where `name` = "Jane"', 'select * from `shops` where `name` = ?'],
+    'a string that reads as SQL' => ['shop', 'select * from `shops` where `name` in ("Jane and Doe(x)", "a, b") and `id` = 1', 'select * from `shops` where `name` in (?, ?) and `id` = ?'],
+    'a string next to its operator' => ['shop', 'select * from `shops` where name="Jane and Doe(x)" and `id` = 1', 'select * from `shops` where ? and `id` = ?'],
+    'quotes in a string' => ['shop', 'select * from `shops` where `a` = "a""b" and `b` = "a\\"b" and `c` = "" and `d` = \'say "hi"\'', "select * from `shops` where `a` = ? and `b` = ? and `c` = ? and `d` = '?'"],
+    'a string that never closes' => ['shop', 'select * from `shops` where `name` = "Jane and Doe', 'select * from `shops` where `name` = ?'],
+    'quotes in a binding' => ['shop', 'update `shops` set `meta` = {"name": "Jane, Doe"}, `size` = 5" where `id` = 1', 'update `shops` set `meta` = ?, `size` = ? where `id` = ?'],
+    'as the context of a record escapes them' => ['shop', 'select * from `shops` where `name` = \"Jane and Doe\" and `id` = 1', 'select * from `shops` where `name` = ? and `id` = ?'],
+]);
+
+it('keeps the names in double quotes in a query of another database', function (string $connection, string $sql, string $masked): void {
+    $redaction = new LogRedactionService([MaskEnum::SqlValues], [], ['shop' => 'pgsql', 'local' => 'sqlite', 'erp' => 'sqlsrv']);
+
+    expect($redaction->redact("no such column (Connection: {$connection}, SQL: {$sql})"))->toBe("no such column (Connection: {$connection}, SQL: {$masked})");
+})->with([
+    'PostgreSQL, whatever backticks a binding holds' => ['shop', 'select "id" from "shops" where "name" = `Jane`s', 'select "id" from "shops" where "name" = ?'],
+    'SQLite' => ['local', 'select "id" from `shops` where "name" = Jane', 'select "id" from `shops` where "name" = ?'],
+    'SQL Server' => ['erp', 'select "id" from [shops] where "name" = `Jane`s', 'select "id" from [shops] where "name" = ?'],
+    'a connection the config does not hold' => ['tenant', 'select "id" from "shops" where "name" = Jane', 'select "id" from "shops" where "name" = ?'],
+]);
+
 it('masks a query exception as Laravel logs it, but keeps where it was thrown', function (string $message, string $cause, string $masked): void {
     $record = exceptionLogRecord('2026-11-05 10:00:00', UniqueConstraintViolationException::class, $message, '/app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:838', [
         '/app/app/Http/Controllers/SignupController.php(21): Illuminate\\Database\\Connection->insert()',

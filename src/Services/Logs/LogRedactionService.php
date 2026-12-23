@@ -28,11 +28,19 @@ final readonly class LogRedactionService
     /** Loose on purpose: filter_var() then tells an address from a time like 12:00:01. */
     private const string IPV6 = '~(?<![\w:])[\da-f]*:[\da-f]*:[\da-f:]*(?![\w:])~i';
 
-    /** The query of a QueryException, up to the ")" closing "(Connection: …, SQL: …)" before the context or the file of the exception, else to the end. */
-    private const string QUERY = '~SQL: \K(?:[^)]++|\)(?! \{"| (?:at|in) (?:[A-Za-z]:)?[\\\\/]\S*:\d+|\s*\z))*+~';
+    /** The query of a QueryException, up to the ")" closing "(Connection: …, SQL: …)" before the context or the file of the exception, else to the end. Its first group is the name of the connection, empty without one. */
+    private const string QUERY = '~(?|\(Connection: ([^,(]*+)(?:, (?!SQL: )[^,(]*+)*+, |())SQL: \K(?:[^)]++|\)(?! \{"| (?:at|in) (?:[A-Za-z]:)?[\\\\/]\S*:\d+|\s*\z))*+~';
 
-    /** A literal, or a word that is no keyword, function, operator or quoted name, so a value: Laravel writes bindings without quotes. A literal that never closes runs to the end. */
-    private const string QUERY_TOKEN = '~(?(DEFINE)(?<name>`[^`\s(),]*`|\\\\?"[^"\\\\\s(),]*\\\\?"|\[[a-z_][\w-]*\]))\'(?:[^\'\\\\]++|\\\\.|\'\'|\'(?=\w))*+(?:\'|\z)|(?:(?:[=!<>+\-*/%|&@#\~^?:;.]+|select|distinct|from|where|and|or|not|in|is|null|like|ilike|between|exists|any|some|all|as|on|using|join|inner|outer|left|right|full|cross|natural|lateral|order|group|by|asc|desc|nulls|first|last|having|limit|offset|fetch|next|rows?|only|top|union|intersect|except|insert|into|values?|default|ignore|replace|update|set|delete|truncate|returning|duplicate|key|conflict|do|nothing|with|recursive|case|when|then|else|end|true|false|for|share|lock|nowait|skip|locked|of|escape|collate|interval|similar|to|regexp|rlike|binary|over|partition|window|filter|within|aggregate|create|alter|drop|table|index|unique|primary|foreign|references|constraint|check|cascade|restrict|column|add|if|view|current_date|current_time|current_timestamp|(?&name)(?:\.(?:(?&name)|\*))*(?:::[a-z_]\w*)*|\??(?:::[a-z_]\w*)+)(?![^\s(),])|[a-z_]\w*(?=\())(*SKIP)(*FAIL)|[^\s(),]+~i';
+    private const string KEYWORDS = 'select|distinct|from|where|and|or|not|in|is|null|like|ilike|between|exists|any|some|all|as|on|using|join|inner|outer|left|right|full|cross|natural|lateral|order|group|by|asc|desc|nulls|first|last|having|limit|offset|fetch|next|rows?|only|top|union|intersect|except|insert|into|values?|default|ignore|replace|update|set|delete|truncate|returning|duplicate|key|conflict|do|nothing|with|recursive|case|when|then|else|end|true|false|for|share|lock|nowait|skip|locked|of|escape|collate|interval|similar|to|regexp|rlike|binary|over|partition|window|filter|within|aggregate|create|alter|drop|table|index|unique|primary|foreign|references|constraint|check|cascade|restrict|column|add|if|view|current_date|current_time|current_timestamp';
+
+    /** A word that is no keyword, function, operator or quoted name, so a value: Laravel writes bindings without quotes. */
+    private const string WORD = '(?:(?:[=!<>+\-*/%|&@#\~^?:;.]+|'.self::KEYWORDS.'|(?&name)(?:\.(?:(?&name)|\*))*(?:::[a-z_]\w*)*|\??(?:::[a-z_]\w*)+)(?![^\s(),])|[a-z_]\w*(?=\())(*SKIP)(*FAIL)|[^\s(),]+';
+
+    /** A value of a query: a string, which runs to the end when it never closes, or a word. */
+    private const string QUERY_TOKEN = '~(?(DEFINE)(?<name>`[^`\s(),]*`|\\\\?"[^"\\\\\s(),]*\\\\?"|\[[a-z_][\w-]*\]))\'(?:[^\'\\\\]++|\\\\.|\'\'|\'(?=\w))*+(?:\'|\z)|'.self::WORD.'~i';
+
+    /** On MySQL only backticks hold a name, and double quotes hold a string. */
+    private const string MYSQL_QUERY_TOKEN = '~(?(DEFINE)(?<name>`[^`\s(),]*`))(?:[^\s(),"\']*[=<>!|+\-*/%&\~^])?(?:_\w++)?(?:\\\\?"[^"]*+(?:"|\z))++[^\s(),]*+|\'(?:[^\'\\\\]++|\\\\.|\'\'|\'(?=\w))*+(?:\'|\z)|'.self::WORD.'~i';
 
     /** A database error as its driver words it, which quotes the values it names. */
     private const string DRIVER_MESSAGE = '~SQLSTATE\[[^\n]*~';
@@ -55,10 +63,12 @@ final readonly class LogRedactionService
     /**
      * @param  list<MaskEnum>  $masks
      * @param  array<string, string>  $customMasks  Regex => replacement.
+     * @param  array<string, string>  $connectionDrivers  Connection => driver.
      */
     public function __construct(
         public array $masks,
         private array $customMasks,
+        private array $connectionDrivers = [],
     ) {}
 
     public function redact(string $text): string
@@ -87,7 +97,7 @@ final readonly class LogRedactionService
         }
 
         // The query goes first, so a quote in an unquoted binding cannot pair up with one of the driver's message.
-        $text = self::masked(preg_replace_callback(self::QUERY, static fn (array $query): string => self::maskQuery($query[0]), $text));
+        $text = self::masked(preg_replace_callback(self::QUERY, fn (array $query): string => $this->maskQuery($query[0], $this->isMySql($query[1], $query[0])), $text));
         $text = self::masked(preg_replace_callback(self::DRIVER_MESSAGE, static fn (array $message): string => self::masked(preg_replace([self::QUOTED, self::DOUBLE_QUOTED], ["'?'", '$1$2?$2'], $message[0])), $text));
 
         return self::masked(preg_replace([self::KEY_VALUES, self::ROW_VALUES], '$1?', $text));
@@ -146,9 +156,21 @@ final readonly class LogRedactionService
         return $text ?? '';
     }
 
-    private static function maskQuery(string $query): string
+    /**
+     * A connection made at runtime, such as the one of a tenant, or of a driver of its own tells by its query: Laravel writes names in backticks for MySQL alone.
+     */
+    private function isMySql(string $connection, string $query): bool
     {
-        $masked = self::masked(preg_replace_callback(self::QUERY_TOKEN, static fn (array $token): string => str_starts_with($token[0], "'") ? "'?'" : '?', $query));
+        return match ($this->connectionDrivers[explode('::', $connection)[0]] ?? null) {
+            'mysql', 'mariadb' => true,
+            'pgsql', 'sqlite', 'sqlsrv' => false,
+            default => str_contains($query, '`'),
+        };
+    }
+
+    private function maskQuery(string $query, bool $mySql): string
+    {
+        $masked = self::masked(preg_replace_callback($mySql ? self::MYSQL_QUERY_TOKEN : self::QUERY_TOKEN, static fn (array $token): string => str_starts_with($token[0], "'") ? "'?'" : '?', $query));
 
         return self::masked(preg_replace('~\?(?:\s++\?)++~', '?', $masked));
     }
