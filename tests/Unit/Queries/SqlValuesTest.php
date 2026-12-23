@@ -18,6 +18,31 @@ function shopConnection(string $driver): Connection
     return DB::connection('shop');
 }
 
+function hideValues(string $driver, string $sql): ?string
+{
+    return SqlValues::hide(new QueryExecuted($sql, [], 1_500.0, shopConnection($driver)));
+}
+
+it('hides comments, so that a quote in one opens no string', function (string $driver, string $sql, string $hidden): void {
+    expect(hideValues($driver, $sql))->toBe($hidden);
+})->with([
+    'a block on MySQL' => ['mysql', "select 1 /* don't * / jane */ from t where a = 'jane'", 'select ? /*?*/ from t where a = ?'],
+    'a block on MariaDB that nests no other' => ['mariadb', "select a /* x /* y */ from t where a = 'jane'", 'select a /*?*/ from t where a = ?'],
+    'a line on MySQL' => ['mysql', "select a -- don't\nfrom t # jane's\nwhere a = 'jane' --", "select a /*?*/\nfrom t /*?*/\nwhere a = ? /*?*/"],
+    'no line on MySQL without a space' => ['mysql', "select 5--3, 'jane' from t", 'select ?--?, ? from t'],
+    'a comment MySQL runs' => ['mysql', "select /*!40001 SQL_NO_CACHE */ a from t where a = /*! 'jane' */ /*M!100100 'jane' */", 'select /*!? SQL_NO_CACHE */ a from t where a = /*! ? */ /*M!? ? */'],
+    'a block that never closes on MySQL' => ['mysql', 'select a from t /* jane', 'select a from t /*?*/'],
+    'nested blocks' => ['pgsql', "select a /* x /* don't */ jane * / */ from t where a = 'jane'", 'select a /*?*/ from t where a = ?'],
+    'a nested block that never closes' => ['sqlite', "select a /* x /* y */ from t where a = 'jane'", 'select a /*?*/'],
+    'a line' => ['pgsql', "select a --don't\nfrom t where a #> 'jane'", "select a /*?*/\nfrom t where a #> ?"],
+    'no comment in a name or a string' => ['pgsql', "select \"a--b\", \"/*\" from t where a = '--' and b = '/*' and c = 'jane'", 'select "a--b", "/*" from t where a = ? and b = ? and c = ?'],
+]);
+
+it('keeps an optimizer hint, unless it holds a quote', function (string $driver): void {
+    expect(hideValues($driver, "select /*+ MAX_EXECUTION_TIME(1000) */ a from t where a = 'jane'"))->toBe('select /*+ MAX_EXECUTION_TIME(?) */ a from t where a = ?')
+        ->and(hideValues($driver, "select /*+ don't */ a from t where a = 'jane'"))->toBe('select /*?*/ a from t where a = ?');
+})->with(['mysql', 'pgsql']);
+
 it('takes a backslash for an escape when the session does', function (string $driver, string|false $quoted, bool $escapes): void {
     shopConnection($driver)->setPdo(new QuotingPdo($quoted));
 
