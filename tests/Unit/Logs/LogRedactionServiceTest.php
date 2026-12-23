@@ -181,6 +181,20 @@ it('masks the whole of a value that reads as SQL or as the end of itself', funct
     'JSON as the context of a record escapes it' => ['SQL: insert into \"t\" (\"a\", \"b\") values ([\"x\\\\\\\\\",\"jane\",\"it\\\\\\"s\",\n true], 1)', 'SQL: insert into \"t\" (\"a\", \"b\") values (?, ?)'],
     'JSON that never closes' => ['(Connection: erp, SQL: insert into "t" ("a", "b") values ([true, "jane", "x, 1))', '(Connection: erp, SQL: insert into "t" ("a", "b") values (?)'],
     'words in double quotes' => ['(Connection: erp, SQL: insert into "t" ("a", "b", "c") values (Jane "Doe" Smith, "Doe" Jane, Jane "Doe"))', '(Connection: erp, SQL: insert into "t" ("a", "b", "c") values (?, ?, ?))'],
+    "MySQL's duplicate entry" => ["SQLSTATE[23000]: 1062 Duplicate entry 'Doe 'n' Jane\n' for key 'jane' Doe' for key 't.a' (Connection: shop, SQL: x)", "SQLSTATE[23000]: 1062 Duplicate entry '?' for key '?' (Connection: shop, SQL: ?)"],
+    "MySQL's incorrect value" => ["SQLSTATE[HY000]: 1366 Incorrect integer value: 'Doe 'n'\nJane' for column 'age' at row 1 at /app/Connection.php:571)", "SQLSTATE[HY000]: 1366 Incorrect integer value: '?' for column '?' at row 1 at /app/Connection.php:571)"],
+    "MySQL's syntax error" => ["SQLSTATE[42000]: 1064 the right syntax to use near ''Doe\n Jane' x' at line 2 (Connection: shop, SQL: x)", "SQLSTATE[42000]: 1064 the right syntax to use near '?' at line 2 (Connection: shop, SQL: ?)"],
+    "PostgreSQL's invalid input" => ["SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: \"Doe \"x\" y\nJane\"\nCONTEXT:  unnamed portal parameter \$1 = 'Doe\nJane' (Connection: erp, SQL: x)", "SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: \"?\"\nCONTEXT:  unnamed portal parameter ? (Connection: erp, SQL: ?)"],
+    "PostgreSQL's invalid input as the context of a record escapes it" => ['SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: \"jane\"\nLINE 1: select \'jane\'\n               ^ (Connection: erp, SQL: x)', 'SQLSTATE[22P02]: 7 ERROR:  invalid input syntax for type integer: \"?\"\nLINE 1: ?\n               ^ (Connection: erp, SQL: ?)'],
+    "PostgreSQL's invalid JSON" => ["DETAIL:  Token \"jane\". x\" is invalid.\nCONTEXT:  JSON data, line 1: {\"a\": jane... (Connection: erp, SQL: x)", "DETAIL:  Token \"?\" is invalid.\nCONTEXT:  JSON data, line 1: ? (Connection: erp, SQL: ?)"],
+    'what PostgreSQL expected in it' => ['DETAIL:  Expected string or "}", but found "jane".', 'DETAIL:  Expected string or "}", but found "?".'],
+    'the line PostgreSQL repeats' => ["ERROR:  column \"nope\" does not exist\nLINE 1: ...ne' and nope = 'Doe(x)...\n                   ^\nHINT:  Perhaps you meant \"t.name\".", "ERROR:  column \"nope\" does not exist\nLINE 1: ?\n                   ^\nHINT:  Perhaps you meant \"t.name\"."],
+    'where PostgreSQL stopped reading' => ["ERROR:  unterminated quoted string at or near \"'Doe \"x\"\nJane\"\nLINE 1: x", "ERROR:  unterminated quoted string at or near \"'?'\"\nLINE 1: ?"],
+    'the keyword PostgreSQL stopped at' => ["ERROR:  syntax error at or near \"from\"\nLINE 1: x", "ERROR:  syntax error at or near \"from\"\nLINE 1: ?"],
+    'the name PostgreSQL stopped at' => ["ERROR:  syntax error at or near \"\"shops\"\"\nLINE 1: x", "ERROR:  syntax error at or near \"\"shops\"\"\nLINE 1: ?"],
+    'where SQLite stopped reading' => ['SQLSTATE[HY000]: General error: 1 near "jane": syntax error (Connection: x, SQL: x)', 'SQLSTATE[HY000]: General error: 1 near "?": syntax error (Connection: x, SQL: ?)'],
+    "PostgreSQL's duplicate key" => ["DETAIL:  Key (a)=(Doe). (x)\nJane) already exists.", 'DETAIL:  Key (a)=(?) already exists.'],
+    "PostgreSQL's failing row" => ["DETAIL:  Failing row contains (1, Doe). x\nJane). (Connection: erp, SQL: x)", 'DETAIL:  Failing row contains (?). (Connection: erp, SQL: ?)'],
 ]);
 
 it('masks a query exception as Laravel logs it, but keeps where it was thrown', function (string $message, string $cause, string $masked): void {

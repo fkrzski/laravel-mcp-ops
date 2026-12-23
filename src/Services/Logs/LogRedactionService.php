@@ -57,6 +57,39 @@ final readonly class LogRedactionService
     /** The words of one value, with those in double quotes, as SQL puts no name right next to a value. */
     private const string VALUE_WORDS = '~(?:\\\\?"[^"\\\\\s(),]*\\\\?"\s++)*+(?:(?<!\?)\?(?!\?)(?:\s++(?:\?(?!\?)|\\\\?"[^"\\\\\s(),]*\\\\?"))*+|(*SKIP)(*FAIL))~';
 
+    /** What follows the message of a driver: the connection, the file of the exception or the context of the record. */
+    private const string AFTER_ERROR = ' \(Connection: | (?:at|in) (?:[A-Za-z]:)?[\\\\/]\S*:\d| \{\\\\?"(?:userId|exception)\\\\?"';
+
+    /** The end of a line of that message, so that a quote, a bracket or a line break in a value does not end the value. */
+    private const string ERROR_END = '(?='.self::AFTER_ERROR.'|\h*+(?:\n|\\\\n)(?:LINE \d|[A-Z]++:  |\[|\#\d|Stack trace:)|\s*+\z)';
+
+    /** MySQL's Duplicate entry '…' for key '…' and Incorrect integer value: '…' for column '…' at row 1. */
+    private const string MYSQL_VALUE = '~\b(?:Duplicate entry|incorrect [\w()]++ value:) \'\K(?:(?!\'(?: for key \'[^\'\n]*+\'| for column \S++ at row \d++| for function \S++)?'.self::ERROR_END.'|'.self::AFTER_ERROR.')[\s\S])*+~i';
+
+    /** The rest of a query MySQL could not read. */
+    private const string MYSQL_NEAR = '~\bto use near \'\K(?:(?!\' at line \d|'.self::AFTER_ERROR.')[\s\S])*+~';
+
+    /** The input PostgreSQL could not read, as in: for type bigint: "jane", and SQLite's unrecognized token: "…". */
+    private const string INVALID_INPUT = '~SQLSTATE\[(?:(?!: \\\\?")[^\n])*+: (\\\\?")\K(?:(?!\1'.self::ERROR_END.'|'.self::AFTER_ERROR.')[\s\S])*+~';
+
+    /** The piece of the query PostgreSQL repeats over a "^", cut at both ends, so it cannot be told what in it is a value. */
+    private const string QUERY_LINE = '~(?:\n|\\\\n)LINE \d+: \K(?:(?!\\\\n *\^)[^\n])*+~';
+
+    /** What PostgreSQL and SQLite could not read a query past, which can be the rest of it. */
+    private const string QUERY_NEAR = '~\b(?:at or|General error: 1) near (\\\\?")\K(?:(?!\1(?:: syntax error)?'.self::ERROR_END.'|'.self::AFTER_ERROR.')[\s\S])++~';
+
+    /** The JSON PostgreSQL could not read. */
+    private const string INVALID_JSON = '~(DETAIL:  (?:Token|Expected [^\n]*?, but found) (\\\\?"))(?:(?!\2(?: is invalid)?\.'.self::ERROR_END.'|'.self::AFTER_ERROR.')[\s\S])*+~';
+
+    /** Where PostgreSQL shows that JSON, or the bindings when told to. */
+    private const string VALUE_CONTEXT = '~\b(?:JSON data, line \d+: |portal (?:"[^"\n]*+" )?(?:with parameters: |parameter ))\K(?:(?!'.self::AFTER_ERROR.'|\n[a-z ]*+portal )[\s\S])*+~';
+
+    /** PostgreSQL's Key (columns)=(values), with the columns kept; with an ending nobody listed the rest of the line goes. */
+    private const string KEY_VALUES = '~(\bkey (\((?:[^()\n]++|(?2))*\))=\()(?:(?:(?!\)(?: (?:already exists|is not present|is still referenced|conflicts with)|\.'.self::ERROR_END.')|\bkey \()[\s\S])*+(?=\)[ .])|[^\n]*+)~i';
+
+    /** The row PostgreSQL's Failing row contains (…). and SQL Server's The duplicate key value is (…). carry. */
+    private const string ROW_VALUES = '~(\b(?:failing row contains|duplicate key value is) \()(?:(?!\)\.'.self::ERROR_END.'|'.self::AFTER_ERROR.')[\s\S])*+~i';
+
     /** A database error as its driver words it, which quotes the values it names. */
     private const string DRIVER_MESSAGE = '~SQLSTATE\[[^\n]*~';
 
@@ -65,12 +98,6 @@ final readonly class LogRedactionService
 
     /** PostgreSQL quotes the input it cannot read in double quotes, as in: for type bigint: "jane" or value "123" is out of range. */
     private const string DOUBLE_QUOTED = '~(: |\bvalue )(\\\\?")(?:[^"\\\\]++|(?!\2(?!\S)).)*+(*SKIP)\2(?!\S)~';
-
-    /** PostgreSQL's Key (columns)=(values), with the columns kept; with an ending nobody listed the rest of the line goes. */
-    private const string KEY_VALUES = '~(\bkey (\((?:[^()\n]++|(?2))*\))=\()(?:[^)\n]++|\)(?! already exists| is not present| is still referenced| conflicts with|\.(?!\S)))*+~i';
-
-    /** The row PostgreSQL's Failing row contains (…). and SQL Server's The duplicate key value is (…). carry. */
-    private const string ROW_VALUES = '~(\b(?:failing row contains|duplicate key value is) \()(?:[^)\n]++|\)(?!\.(?!\S)))*+~i';
 
     /** The location up to "): " or "]: ", then the call with its arguments. */
     private const string FRAME_CALL = '~^(#\d+ .*?[)\]]: )(.*)$~';
@@ -111,11 +138,12 @@ final readonly class LogRedactionService
             return $text;
         }
 
+        $text = self::masked(preg_replace([self::QUERY_LINE, self::MYSQL_VALUE, self::MYSQL_NEAR, self::INVALID_INPUT, self::INVALID_JSON, self::VALUE_CONTEXT, self::KEY_VALUES, self::ROW_VALUES], ['?', '?', '?', '?', '$1?', '?', '$1?', '$1?'], $text));
+        $text = self::masked(preg_replace_callback(self::QUERY_NEAR, fn (array $near): string => $this->maskQuery($near[0], false), $text));
         // The query goes first, so a quote in an unquoted binding cannot pair up with one of the driver's message.
         $text = self::masked(preg_replace_callback(self::QUERY, fn (array $query): string => $this->maskQuery($query[0], $this->isMySql($query[1], $query[0])), $text));
-        $text = self::masked(preg_replace_callback(self::DRIVER_MESSAGE, static fn (array $message): string => self::masked(preg_replace([self::QUOTED, self::DOUBLE_QUOTED], ["'?'", '$1$2?$2'], $message[0])), $text));
 
-        return self::masked(preg_replace([self::KEY_VALUES, self::ROW_VALUES], '$1?', $text));
+        return self::masked(preg_replace_callback(self::DRIVER_MESSAGE, static fn (array $message): string => self::masked(preg_replace([self::QUOTED, self::DOUBLE_QUOTED], ["'?'", '$1$2?$2'], $message[0])), $text));
     }
 
     public function redactTag(string $tag): string
