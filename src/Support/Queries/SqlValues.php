@@ -30,8 +30,8 @@ final readonly class SqlValues
     /** MySQL runs what a comment opened with "!" holds, and takes "--" for a comment only before a space. */
     private const string MYSQL_COMMENT = self::NO_HINT.'/\*(?!M?!)(?:[^*]++|\*(?!/))*+(?:\*/|\z)|(?:--(?=[\x00-\x20]|\z)|\#)[^\n]*+';
 
-    /** PostgreSQL's E'…', where a backslash is an escape whatever the session says. */
-    private const string POSTGRES_STRINGS = '(?<![\w$\x80-\xff])E\'(?:[^\'\\\\]++|\\\\.|\'\')*+(?:\'|\z)';
+    /** PostgreSQL's $tag$…$tag$, and its E'…', where a backslash is an escape whatever the session says. */
+    private const string POSTGRES_STRINGS = '(?<![\w$\x80-\xff])(?:\$(?<tag>(?:[a-z_\x80-\xff][\w\x80-\xff]*+)?+)\$.*?(?:\$(?-i:\k<tag>)\$|\z)|E\'(?:[^\'\\\\]++|\\\\.|\'\')*+(?:\'|\z))';
 
     /**
      * The SQL with "?" for every value and comment, or null when it cannot be read.

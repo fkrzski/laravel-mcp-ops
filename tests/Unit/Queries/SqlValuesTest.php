@@ -43,6 +43,15 @@ it('keeps an optimizer hint, unless it holds a quote', function (string $driver)
         ->and(hideValues($driver, "select /*+ don't */ a from t where a = 'jane'"))->toBe('select /*?*/ a from t where a = ?');
 })->with(['mysql', 'pgsql']);
 
+it('hides the strings of PostgreSQL in dollars', function (string $sql, string $hidden): void {
+    expect(hideValues('pgsql', $sql))->toBe($hidden);
+})->with([
+    'without a tag' => ["select a from t where a = \$\$it's\njane\$\$ and b = 1", 'select a from t where a = ? and b = ?'],
+    'with a tag' => ['select a from t where a = $x$jane $$ $y$ $X$ jane$x$ and b = 1', 'select a from t where a = ? and b = ?'],
+    'never closed' => ['select a from t where a = $$jane', 'select a from t where a = ?'],
+    'but not in a name' => ["select a\$\$b from t where a = 'jane\$\$'", 'select a$$b from t where a = ?'],
+]);
+
 it('takes a backslash for an escape when the session does', function (string $driver, string|false $quoted, bool $escapes): void {
     shopConnection($driver)->setPdo(new QuotingPdo($quoted));
 
