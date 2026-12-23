@@ -248,6 +248,29 @@ describe('sql', function (): void {
         'names in double quotes' => ['select "user 1", "it\'s", "a""b" from "orders" where "orders"."id" = 7', 'select "user 1", "it\'s", "a""b" from "orders" where "orders"."id" = ?'],
         'names with digits' => ['select col1, t2.c3, 2fa_codes.id, café4 from v2_users', 'select col1, t2.c3, 2fa_codes.id, café4 from v2_users'],
     ]);
+
+    it('writes a string in double quotes as a value on MySQL and MariaDB', function (string $driver, string $sql, string $written): void {
+        config(['database.connections.shop' => ['driver' => $driver, 'database' => 'shop']]);
+        recordSlowQueries();
+
+        slowQuery(sql: $sql, connection: 'shop');
+
+        expect(slowQueryRecords(ownSlowQueryLog())[0]['sql'] ?? null)->toBe($written);
+    })->with(['mysql', 'mariadb'])->with([
+        'a string' => ['select sleep(0.12) as s from shops where name = "jan@example.com" or id = 1 limit 1', 'select sleep(?) as s from shops where name = ? or id = ? limit ?'],
+        'quotes inside strings' => ['select * from `shops` where `a` = "it\'s" and `b` = \'say "hi"\' and `c` = "a""b" and `d` = "a\\"b" and `e` = "C:\\\\" and `f` = ""', 'select * from `shops` where `a` = ? and `b` = ? and `c` = ? and `d` = ? and `e` = ? and `f` = ?'],
+        'an unterminated string' => ['select * from `shops` where `name` = "Jane Doe', 'select * from `shops` where `name` = ?'],
+        'names in backticks' => ['select `2fa`, `a"b`, `a``b 1` from `shops` where `name` = "Jane"', 'select `2fa`, `a"b`, `a``b 1` from `shops` where `name` = ?'],
+    ]);
+
+    it('writes what sits in double quotes as a value under ANSI_QUOTES too, which only the server knows for sure', function (): void {
+        config(['database.connections.shop' => ['driver' => 'mysql', 'database' => 'shop', 'modes' => ['ANSI_QUOTES']]]);
+        recordSlowQueries();
+
+        slowQuery(sql: 'select `id` from "shops" where `name` = \'Jane\'', connection: 'shop');
+
+        expect(slowQueryRecords(ownSlowQueryLog())[0]['sql'] ?? null)->toBe('select `id` from ? where `name` = ?');
+    });
 });
 
 describe('origin', function (): void {
