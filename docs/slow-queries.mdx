@@ -20,13 +20,20 @@ The threshold applies to each query on its own, not to the total of a request or
 | --- | --- |
 | `ms` | The time of the query, rounded to two decimals. |
 | `connection` | The name of its connection. |
-| `sql` | The SQL with its `?` placeholders. Quoted strings and numbers standing alone are written as `?` too, names in backticks or double quotes stay. |
+| `sql` | The SQL with its `?` placeholders. Quoted strings and numbers standing alone are written as `?` too, names in backticks stay. What sits in double quotes is a string on MySQL and MariaDB, and a name that stays on any other database. Comments are written as `/*?*/`, but optimizer hints stay. |
 | `location` | The first place outside `vendor/` and the entry files, relative to the application, by the rule [`exceptions`](/laravel-mcp-ops/logs#exceptions) groups errors by, or `null`. |
 | `origin` | What ran the query: a request by its method and the URI of its route, never its path; a job by its name, such as `App\Jobs\SyncOrders`; a command as `artisan reports:send`; `null` for anything else. |
 
 No value reaches a record: never the bindings, and a value a raw expression writes into the SQL, such as
 `whereRaw("status = 'paid'")`, becomes `?` as well. The stack is taken without its arguments, and only for
 a query over the threshold.
+
+Under `ANSI_QUOTES`, MySQL and MariaDB read double quotes as names, but only the server knows the mode of a
+session, so those names become `?` too. SQLite takes a double-quoted word that names no column for a string,
+which the record keeps, so write values in single quotes there.
+
+A backslash escapes a quote when the session of the query says so, as `NO_BACKSLASH_ESCAPES` and
+`standard_conforming_strings` set it. The database driver knows that without a query to the server.
 
 An origin ends with its request, job or command, so under Octane and in a queue worker it never carries
 over to the next one. A job run inside a request, as `dispatch_sync()` does, is the origin until it ends.
