@@ -33,14 +33,29 @@ final readonly class LogRedactionService
 
     private const string KEYWORDS = 'select|distinct|from|where|and|or|not|in|is|null|like|ilike|between|exists|any|some|all|as|on|using|join|inner|outer|left|right|full|cross|natural|lateral|order|group|by|asc|desc|nulls|first|last|having|limit|offset|fetch|next|rows?|only|top|union|intersect|except|insert|into|values?|default|ignore|replace|update|set|delete|truncate|returning|duplicate|key|conflict|do|nothing|with|recursive|case|when|then|else|end|true|false|for|share|lock|nowait|skip|locked|of|escape|collate|interval|similar|to|regexp|rlike|binary|over|partition|window|filter|within|aggregate|create|alter|drop|table|index|unique|primary|foreign|references|constraint|check|cascade|restrict|column|add|if|view|current_date|current_time|current_timestamp';
 
+    /** The words before a "(" that stay, as any other could end a value: Jane Doe(admin). */
+    private const string FUNCTIONS = 'abs|against|any_value|array_(?:agg|length)|avg|bigint|bit_(?:and|or)|bool_(?:and|or)|cast|ceil(?:ing)?|char|char_length|coalesce|concat(?:_ws)?|convert|count|cume_dist|curdate|date|date_(?:add|format|part|sub|trunc)|date(?:add|diff|name|part|time)|day|dayof(?:month|week|year)|decimal|dense_rank|extract|field|find_in_set|first_value|floor|format|from_unixtime|generate_series|getdate|greatest|group_concat|hour|if|ifnull|iif|inet_(?:aton|ntoa)|instr|int|integer|isnull|jsonb?(?:_[a-z]++)*+|julianday|lag|last_insert_id|last_value|lcase|lead|least|len|length|ln|locate|log|lower|lpad|ltrim|make_(?:date|interval)|match|max|md5|min|minute|mod|month|now|nth_value|ntile|nullif|numeric|nvl|octet_length|percent_rank|percentile_(?:cont|disc)|position|pow|power|quarter|rand|random|rank|regexp_(?:instr|like|match|matches|replace|substr)|repeat|reverse|round|row_number|rpad|rtrim|second|sha[12]|sign|similarity|sleep|soundex|split_part|sqrt|st_[a-z]++|stddev|str_to_date|strftime|string_agg|strpos|substr|substring(?:_index)?|sum|time|timediff|timestamp|timestamp(?:add|diff)|to_(?:char|date|number|timestamp|tsvector)|(?:plainto_|phraseto_|websearch_to_|to_)tsquery|total|trim|trunc|ts_rank|ucase|unix_timestamp|unixepoch|unnest|upper|uuid|varchar|variance|week|weekday|year|yearweek';
+
+    /** JSON as a binding, in the context of a record with its quotes escaped, as its strings would read as names. */
+    private const string JSON = '[\[{](?:[^\[\]{}"\\\\]++|"(?:[^"\\\\]++|\\\\.)*+"|\\\\"(?:[^"\\\\]++|\\\\{4}|\\\\{3}"|\\\\{2}|\\\\[^"\\\\])*+\\\\"|\\\\[nrt]|(?&json))*+[\]}]';
+
+    /** JSON, which runs to the end when it never closes, but not a name in brackets. */
+    private const string JSON_TOKEN = '(?=[\[{]\s*+(?:["\[{\]}\d\\\\-]|(?:true|false|null)\b))(?:(?&json)[^\s(),]*+|[\s\S]*+)';
+
+    /** What a string may follow without a space: an operator with the word before it, and an introducer such as E or N. */
+    private const string STRING_PREFIX = '(?:[^\s(),\']*[=<>!|+\-*/%&\~^])?(?:[enbx]|_\w++)?';
+
     /** A word that is no keyword, function, operator or quoted name, so a value: Laravel writes bindings without quotes. */
-    private const string WORD = '(?:(?:[=!<>+\-*/%|&@#\~^?:;.]+|'.self::KEYWORDS.'|(?&name)(?:\.(?:(?&name)|\*))*(?:::[a-z_]\w*)*|\??(?:::[a-z_]\w*)+)(?![^\s(),])|[a-z_]\w*(?=\())(*SKIP)(*FAIL)|[^\s(),]+';
+    private const string WORD = '(?:(?:[=!<>+\-*/%|&@#\~^?:;.]+|'.self::KEYWORDS.'|(?&name)(?:\.(?:(?&name)|\*))*(?:::[a-z_]\w*)*|\??(?:::[a-z_]\w*)+)(?![^\s(),])|(?:'.self::FUNCTIONS.')(?=\())(*SKIP)(*FAIL)|[^\s(),]+';
 
-    /** A value of a query: a string, which runs to the end when it never closes, or a word. */
-    private const string QUERY_TOKEN = '~(?(DEFINE)(?<name>`[^`\s(),]*`|\\\\?"[^"\\\\\s(),]*\\\\?"|\[[a-z_][\w-]*\]))\'(?:[^\'\\\\]++|\\\\.|\'\'|\'(?=\w))*+(?:\'|\z)|'.self::WORD.'~i';
+    /** A value of a query: JSON, a string, which runs to the end when it never closes, or a word. */
+    private const string QUERY_TOKEN = '~(?(DEFINE)(?<name>`[^`\s(),]*`|\\\\?"[^"\\\\\s(),]*\\\\?"|\[[a-z_][\w-]*\])(?<json>'.self::JSON.'))'.self::JSON_TOKEN.'|'.self::STRING_PREFIX.'\'(?:[^\']++|\'\'|\'(?=\w))*+(?:\'|\z)|'.self::WORD.'~i';
 
-    /** On MySQL only backticks hold a name, and double quotes hold a string. */
-    private const string MYSQL_QUERY_TOKEN = '~(?(DEFINE)(?<name>`[^`\s(),]*`))(?:[^\s(),"\']*[=<>!|+\-*/%&\~^])?(?:_\w++)?(?:\\\\?"[^"]*+(?:"|\z))++[^\s(),]*+|\'(?:[^\'\\\\]++|\\\\.|\'\'|\'(?=\w))*+(?:\'|\z)|'.self::WORD.'~i';
+    /** On MySQL only backticks hold a name, double quotes hold a string, and a backslash is an escape. */
+    private const string MYSQL_QUERY_TOKEN = '~(?(DEFINE)(?<name>`[^`\s(),]*`)(?<json>'.self::JSON.'))'.self::JSON_TOKEN.'|(?:[^\s(),"\']*[=<>!|+\-*/%&\~^])?(?:_\w++)?(?:\\\\?"[^"]*+(?:"|\z))++[^\s(),]*+|'.self::STRING_PREFIX.'\'(?:[^\'\\\\]++|\\\\.|\'\'|\'(?=\w))*+(?:\'|\z)|'.self::WORD.'~i';
+
+    /** The words of one value, with those in double quotes, as SQL puts no name right next to a value. */
+    private const string VALUE_WORDS = '~(?:\\\\?"[^"\\\\\s(),]*\\\\?"\s++)*+(?:(?<!\?)\?(?!\?)(?:\s++(?:\?(?!\?)|\\\\?"[^"\\\\\s(),]*\\\\?"))*+|(*SKIP)(*FAIL))~';
 
     /** A database error as its driver words it, which quotes the values it names. */
     private const string DRIVER_MESSAGE = '~SQLSTATE\[[^\n]*~';
@@ -172,7 +187,7 @@ final readonly class LogRedactionService
     {
         $masked = self::masked(preg_replace_callback($mySql ? self::MYSQL_QUERY_TOKEN : self::QUERY_TOKEN, static fn (array $token): string => str_starts_with($token[0], "'") ? "'?'" : '?', $query));
 
-        return self::masked(preg_replace('~\?(?:\s++\?)++~', '?', $masked));
+        return self::masked(preg_replace(self::VALUE_WORDS, '?', $masked));
     }
 
     /**

@@ -168,6 +168,21 @@ it('keeps the names in double quotes in a query of another database', function (
     'a connection the config does not hold' => ['tenant', 'select "id" from "shops" where "name" = Jane', 'select "id" from "shops" where "name" = ?'],
 ]);
 
+it('masks the whole of a value that reads as SQL or as the end of itself', function (string $text, string $masked): void {
+    $redaction = new LogRedactionService([MaskEnum::SqlValues], [], ['shop' => 'mysql', 'erp' => 'pgsql']);
+
+    expect($redaction->redact($text))->toBe($masked);
+})->with([
+    'a binding that ends as a function' => ['(Connection: shop, SQL: insert into `t` (`a`) values (Doe Jane(admin)))', '(Connection: shop, SQL: insert into `t` (`a`) values (?(?)))'],
+    'a string next to its operator' => ["(Connection: erp, SQL: select \"a\" from \"t\" where a='Doe Jane(x)' and b = E'Doe Jane(x)' and \"c\" = 1)", '(Connection: erp, SQL: select "a" from "t" where ? and ? = ? and "c" = ?)'],
+    'a string that ends in a backslash' => ["(Connection: erp, SQL: select \"a\" from \"t\" where \"b\" = 'C:\\' and \"c\" = 'say \"jane\" x')", "(Connection: erp, SQL: select \"a\" from \"t\" where \"b\" = '?' and \"c\" = '?')"],
+    'a list in JSON' => ['(Connection: erp, SQL: insert into "t" ("a", "b") values (["x","jane","y"], 1))', '(Connection: erp, SQL: insert into "t" ("a", "b") values (?, ?))'],
+    'an object in JSON' => ['(Connection: erp, SQL: insert into "t" ("a", "b") values ({"a": [1, "jane)", {"b": "x\"]"}], "c": "jane", "d": 1}, 1))', '(Connection: erp, SQL: insert into "t" ("a", "b") values (?, ?))'],
+    'JSON as the context of a record escapes it' => ['SQL: insert into \"t\" (\"a\", \"b\") values ([\"x\\\\\\\\\",\"jane\",\"it\\\\\\"s\",\n true], 1)', 'SQL: insert into \"t\" (\"a\", \"b\") values (?, ?)'],
+    'JSON that never closes' => ['(Connection: erp, SQL: insert into "t" ("a", "b") values ([true, "jane", "x, 1))', '(Connection: erp, SQL: insert into "t" ("a", "b") values (?)'],
+    'words in double quotes' => ['(Connection: erp, SQL: insert into "t" ("a", "b", "c") values (Jane "Doe" Smith, "Doe" Jane, Jane "Doe"))', '(Connection: erp, SQL: insert into "t" ("a", "b", "c") values (?, ?, ?))'],
+]);
+
 it('masks a query exception as Laravel logs it, but keeps where it was thrown', function (string $message, string $cause, string $masked): void {
     $record = exceptionLogRecord('2026-11-05 10:00:00', UniqueConstraintViolationException::class, $message, '/app/vendor/laravel/framework/src/Illuminate/Database/Connection.php:838', [
         '/app/app/Http/Controllers/SignupController.php(21): Illuminate\\Database\\Connection->insert()',
