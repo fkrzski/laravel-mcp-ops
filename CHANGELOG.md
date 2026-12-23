@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `SlowQueryRecorder` writes a string in double quotes as `?` on MySQL and MariaDB, where it took it for a name and logged its value. Under `ANSI_QUOTES` the names in double quotes become `?` too, and the records already written keep their values.
+- `SlowQueryRecorder` takes a backslash for an escape only when the session of the query does, and before a line break too. A string such as `'C:\'` on PostgreSQL and SQLite no longer lets the next value through.
+- `SlowQueryRecorder` writes a comment as `/*?*/`, but keeps an optimizer hint, and a `$$…$$` string of PostgreSQL as `?`. A quote in a comment, or in a name in brackets on SQLite and SQL Server, no longer lets the next value through.
+- `sql_values` (`LogRedactionService`) replaces a string in double quotes in a query of MySQL or MariaDB, where it kept a single word as a name. It tells them by the driver of the connection the error names, or by the backticks in the query when the config does not hold that connection.
+- `sql_values` replaces the whole of a value a database driver names, where a quote, a bracket or a line break in it let the rest through. The query PostgreSQL repeats after `LINE 1:` and what a database could not read after `near` go too.
+- `sql_values` replaces the strings of a JSON binding on PostgreSQL, SQLite and SQL Server, and a word before a `(` that is no common function, such as the end of `Jane Doe(admin)`. The functions of an application become `?` with it.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added
