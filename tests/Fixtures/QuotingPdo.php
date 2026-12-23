@@ -13,10 +13,8 @@ final class QuotingPdo extends PDO
 {
     public int $asked = 0;
 
-    public function __construct(private readonly string|false $backslash)
-    {
-        parent::__construct('sqlite::memory:');
-    }
+    /** Opens no database, as not every PHP has a driver to open one with. */
+    public function __construct(private readonly string|false $backslash) {}
 
     public function quote(string $string, int $type = PDO::PARAM_STR): string|false
     {
