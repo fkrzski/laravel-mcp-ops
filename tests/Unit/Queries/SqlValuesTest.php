@@ -52,6 +52,14 @@ it('hides the strings of PostgreSQL in dollars', function (string $sql, string $
     'but not in a name' => ["select a\$\$b from t where a = 'jane\$\$'", 'select a$$b from t where a = ?'],
 ]);
 
+it('takes brackets for a name on SQLite and SQL Server alone', function (): void {
+    $sql = "select [it's], [a]]b 1] from t where a = 'jane'";
+
+    expect(hideValues('sqlite', $sql))->toBe("select [it's], [a]]b 1] from t where a = ?")
+        ->and(hideValues('sqlsrv', $sql))->toBe("select [it's], [a]]b 1] from t where a = ?")
+        ->and(hideValues('pgsql', "select a from t where a = any(array['jane', 'x'])"))->toBe('select a from t where a = any(array[?, ?])');
+});
+
 it('takes a backslash for an escape when the session does', function (string $driver, string|false $quoted, bool $escapes): void {
     shopConnection($driver)->setPdo(new QuotingPdo($quoted));
 

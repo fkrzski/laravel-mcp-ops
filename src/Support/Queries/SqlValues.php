@@ -7,6 +7,8 @@ namespace Fkrzski\LaravelMcpOps\Support\Queries;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\MySqlConnection;
+use Illuminate\Database\SQLiteConnection;
+use Illuminate\Database\SqlServerConnection;
 use Illuminate\Support\Str;
 use PDO;
 
@@ -18,6 +20,8 @@ final readonly class SqlValues
     private const string BACKTICKS = '`(?:[^`]++|``)*+`';
 
     private const string DOUBLE_QUOTES = '"(?:[^"]++|"")*+"';
+
+    private const string BRACKETS = '\[(?:[^\]]++|\]\])*+\]';
 
     private const string NUMBER = '(?<![\w.\x80-\xff])(?:0x[\da-f]++|\d++(?:\.\d*+)?(?:e[-+]?\d++)?|\.\d++)(?![\w\x80-\xff])';
 
@@ -55,7 +59,14 @@ final readonly class SqlValues
             return '~'.self::BACKTICKS.'(*SKIP)(*FAIL)|'.self::MYSQL_COMMENT.'|'.$string.'|'.strtr($string, "'", '"').'|'.self::NUMBER.'~is';
         }
 
-        return '~(?:'.self::BACKTICKS.'|'.self::DOUBLE_QUOTES.')(*SKIP)(*FAIL)|'.self::COMMENT.'|'.self::POSTGRES_STRINGS.'|'.$string.'|'.self::NUMBER.'~is';
+        $names = self::BACKTICKS.'|'.self::DOUBLE_QUOTES;
+
+        // On PostgreSQL brackets hold the values of an array.
+        if ($event->connection instanceof SQLiteConnection || $event->connection instanceof SqlServerConnection) {
+            $names .= '|'.self::BRACKETS;
+        }
+
+        return '~(?:'.$names.')(*SKIP)(*FAIL)|'.self::COMMENT.'|'.self::POSTGRES_STRINGS.'|'.$string.'|'.self::NUMBER.'~is';
     }
 
     /**
