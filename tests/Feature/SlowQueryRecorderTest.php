@@ -241,7 +241,7 @@ describe('sql', function (): void {
         expect(slowQueryRecords(ownSlowQueryLog())[0]['sql'] ?? null)->toBe($written);
     })->with([
         'placeholders' => ['select * from `orders` where `user_id` = ? and `status` in (?, ?)', 'select * from `orders` where `user_id` = ? and `status` in (?, ?)'],
-        'quoted strings' => ["select * from `orders` where `status` = 'paid' and `note` = 'it''s' and `path` = 'C:\\\\a\\'b' and `name` = ''", 'select * from `orders` where `status` = ? and `note` = ? and `path` = ? and `name` = ?'],
+        'quoted strings' => ["select * from `orders` where `status` = 'paid' and `note` = 'it''s' and `path` = 'C:\\a' and `name` = ''", 'select * from `orders` where `status` = ? and `note` = ? and `path` = ? and `name` = ?'],
         'an unterminated string' => ["select * from `users` where `email` = 'jane@example.com", 'select * from `users` where `email` = ?'],
         'numbers standing alone' => ['select * from `orders` where `total` > 100 and `rate` = 0.5 and `share` = .5 and `big` = 1e10 and `flag` = 0x1F and `delta` = -3 limit 10 offset 20', 'select * from `orders` where `total` > ? and `rate` = ? and `share` = ? and `big` = ? and `flag` = ? and `delta` = -? limit ? offset ?'],
         'names in backticks' => ["select `2fa`, `it's`, `a``b 1` from `orders` where `orders`.`id` = 7", "select `2fa`, `it's`, `a``b 1` from `orders` where `orders`.`id` = ?"],
@@ -259,6 +259,8 @@ describe('sql', function (): void {
     })->with(['mysql', 'mariadb'])->with([
         'a string' => ['select sleep(0.12) as s from shops where name = "jan@example.com" or id = 1 limit 1', 'select sleep(?) as s from shops where name = ? or id = ? limit ?'],
         'quotes inside strings' => ['select * from `shops` where `a` = "it\'s" and `b` = \'say "hi"\' and `c` = "a""b" and `d` = "a\\"b" and `e` = "C:\\\\" and `f` = ""', 'select * from `shops` where `a` = ? and `b` = ? and `c` = ? and `d` = ? and `e` = ? and `f` = ?'],
+        'escaped quotes in a string in single quotes' => ["select * from `shops` where `a` = 'it\\'s' and `b` = 'C:\\\\' and `c` = 'Jane'", 'select * from `shops` where `a` = ? and `b` = ? and `c` = ?'],
+        'an escaped line break' => ["select * from `shops` where `a` = \"Jane\\\nDoe\" and `b` = 'Jane\\\nDoe'", 'select * from `shops` where `a` = ? and `b` = ?'],
         'an unterminated string' => ['select * from `shops` where `name` = "Jane Doe', 'select * from `shops` where `name` = ?'],
         'names in backticks' => ['select `2fa`, `a"b`, `a``b 1` from `shops` where `name` = "Jane"', 'select `2fa`, `a"b`, `a``b 1` from `shops` where `name` = ?'],
     ]);
@@ -270,6 +272,24 @@ describe('sql', function (): void {
         slowQuery(sql: 'select `id` from "shops" where `name` = \'Jane\'', connection: 'shop');
 
         expect(slowQueryRecords(ownSlowQueryLog())[0]['sql'] ?? null)->toBe('select `id` from ? where `name` = ?');
+    });
+
+    it('keeps names in double quotes and takes a backslash for no escape on any other database', function (string $driver): void {
+        config(['database.connections.shop' => ['driver' => $driver, 'database' => 'shop']]);
+        recordSlowQueries();
+
+        slowQuery(sql: "select \"user 1\" from \"shops\" where \"path\" = 'C:\\' and \"name\" = 'Jane' and \"note\" = 'a\\\nb' and \"id\" = 1", connection: 'shop');
+
+        expect(slowQueryRecords(ownSlowQueryLog())[0]['sql'] ?? null)->toBe('select "user 1" from "shops" where "path" = ? and "name" = ? and "note" = ? and "id" = ?');
+    })->with(['pgsql', 'sqlite', 'sqlsrv']);
+
+    it('takes a backslash for an escape in an E string of PostgreSQL', function (): void {
+        config(['database.connections.shop' => ['driver' => 'pgsql', 'database' => 'shop']]);
+        recordSlowQueries();
+
+        slowQuery(sql: "select * from \"shops\" where \"a\" = E'it\\'s' and \"b\" = e'C:\\\\' and \"type\"='C:\\' and \"c\" = 'Jane'", connection: 'shop');
+
+        expect(slowQueryRecords(ownSlowQueryLog())[0]['sql'] ?? null)->toBe('select * from "shops" where "a" = ? and "b" = ? and "type"=? and "c" = ?');
     });
 });
 

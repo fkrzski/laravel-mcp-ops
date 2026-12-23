@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Support\Queries;
 
+use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\MySqlConnection;
+use PDO;
 
 /**
  * Tells the values in the SQL of a query from its names, the way the database that ran it does.
@@ -18,6 +20,9 @@ final readonly class SqlValues
 
     private const string NUMBER = '(?<![\w.\x80-\xff])(?:0x[\da-f]++|\d++(?:\.\d*+)?(?:e[-+]?\d++)?|\.\d++)(?![\w\x80-\xff])';
 
+    /** PostgreSQL's E'…', where a backslash is an escape whatever the session says. */
+    private const string POSTGRES_STRINGS = '(?<![\w$\x80-\xff])E\'(?:[^\'\\\\]++|\\\\.|\'\')*+(?:\'|\z)';
+
     /**
      * The SQL with "?" for every value, or null when it cannot be read.
      */
@@ -28,13 +33,42 @@ final readonly class SqlValues
 
     private static function pattern(QueryExecuted $event): string
     {
-        $string = '\'(?:[^\'\\\\]++|\\\\.|\'\')*+(?:\'|\z)';
+        $backslash = self::backslashEscapes($event) ? '\\\\.' : '\\\\';
+        $string = '\'(?:[^\'\\\\]++|'.$backslash.'|\'\')*+(?:\'|\z)';
 
         // Double quotes hold a string on MySQL, unless ANSI_QUOTES is on, which only the server knows.
         if ($event->connection instanceof MySqlConnection) {
-            return '~'.self::BACKTICKS.'(*SKIP)(*FAIL)|'.$string.'|'.strtr($string, "'", '"').'|'.self::NUMBER.'~i';
+            return '~'.self::BACKTICKS.'(*SKIP)(*FAIL)|'.$string.'|'.strtr($string, "'", '"').'|'.self::NUMBER.'~is';
         }
 
-        return '~(?:'.self::BACKTICKS.'|'.self::DOUBLE_QUOTES.')(*SKIP)(*FAIL)|'.$string.'|'.self::NUMBER.'~i';
+        return '~(?:'.self::BACKTICKS.'|'.self::DOUBLE_QUOTES.')(*SKIP)(*FAIL)|'.self::POSTGRES_STRINGS.'|'.$string.'|'.self::NUMBER.'~is';
+    }
+
+    /**
+     * Whether a backslash is an escape in a string, which the session decides on MySQL and PostgreSQL. The driver knows it without a query: it doubles the backslash it quotes only then.
+     */
+    private static function backslashEscapes(QueryExecuted $event): bool
+    {
+        $pdo = str_contains($event->sql, '\\') ? self::pdo($event->connection, $event->readWriteType) : null;
+
+        return match ($pdo?->quote('\\')) {
+            "'\\'" => false,
+            "'\\\\'" => true,
+            default => $event->connection instanceof MySqlConnection,
+        };
+    }
+
+    /**
+     * The PDO the query ran on, but never one opened only to ask it.
+     */
+    private static function pdo(Connection $connection, ?string $type): ?PDO
+    {
+        $pdo = match ($type) {
+            'read' => $connection->getRawReadPdo(),
+            'direct' => $connection->getRawDirectPdo(),
+            default => $connection->getRawPdo(),
+        };
+
+        return $pdo instanceof PDO ? $pdo : null;
     }
 }
