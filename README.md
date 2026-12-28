@@ -17,7 +17,7 @@ It powers the production diagnostics of [Dead by Stats](https://deadbystats.eu).
 - `log-entries` pages through your log files, newest entries first, with stack traces cut to your own frames.
 - `exceptions` groups the errors in them the way an error tracker does, per day and per hour.
 - `schedule` tells which scheduled tasks ran, failed or went missing.
-- `health` tells whether the app, its disk, cache stores, OPcache and queues are in order, and warns about what is not.
+- `health` tells whether the app, its disk, cache stores, OPcache and queues are in order and the migrations of the last deploy ran, and warns about what is not.
 - `queues` reads the state of Horizon, its failed jobs and its metrics, never their arguments.
 - `requests` groups the access log of Caddy or FrankenPHP by route, with statuses, p50, p95 and slowest times.
 - `slow-queries` groups the slow queries the recorder logged by their SQL, with their total, p50, p95 and slowest times and where they ran.

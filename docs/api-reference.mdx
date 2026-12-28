@@ -143,6 +143,7 @@ Publishes `config/mcp-ops.php`, and leaves one you already have untouched.
 ```text frame="terminal" title="php artisan about --only=mcp_ops"
   Mcp Ops ....................................................................................
   Ability ............................................................................... none
+  Deploy steps .................................................................... migrations
   Log sources ......................... laravel (monolog, daily), horizon (console, 5 backups)
   Masks ........ secrets, emails, ip_addresses, user_ids, sql_values, call_arguments, 1 custom
   Schedule source ....................................................................... none
@@ -150,7 +151,7 @@ Publishes `config/mcp-ops.php`, and leaves one you already have untouched.
   Tools ...... log-entries, exceptions, schedule, health, queues (off), requests, slow-queries
 ```
 
-`none` stands for an ability, a schedule source or masks that are not set, `(off)` for a tool
+`none` stands for an ability, a schedule source, deploy steps or masks that are not set, `(off)` for a tool
 switched off under `tools`, and `off` for slow queries that are not recorded.
 
 ## Errors
@@ -187,3 +188,17 @@ naming the key to fix:
 | `mcp-ops.sources.{name}.backups must be a whole number from 0 up.` | A negative or non-integer `backups`. |
 | `mcp-ops.sources.{name}.duration_unit must be s, ms, us or left out.` | An unknown `duration_unit`. |
 | `mcp-ops.sources.{name}.duration_unit can be set only in the combined format.` | `duration_unit` for a source in another format. |
+
+A deploy step that does not fit the config shape throws `InvalidDeployStepException` once `health` is
+called or `php artisan about` runs:
+
+| Message | Cause |
+| --- | --- |
+| `mcp-ops.health.deploy_steps.{name} must be an array with a table, a column and paths.` | A step is not an array. |
+| `mcp-ops.health.deploy_steps.{name}.table must be the table that records the files that ran.` | A missing or empty `table`. |
+| `mcp-ops.health.deploy_steps.{name}.column must be the column of the table that holds their names.` | A missing or empty `column`. |
+| `mcp-ops.health.deploy_steps.{name}.paths must be a list of at least one directory.` | `paths` is missing, empty or not a list. |
+| `mcp-ops.health.deploy_steps.{name}.connection must be a connection of database.connections or left out.` | An empty or non-string `connection`. |
+| `mcp-ops.health.deploy_steps.{name}.nested must be true, false or left out.` | A non-boolean `nested`. |
+| `mcp-ops.health.deploy_steps.{name}.exclude must be a list of parts of paths or left out.` | `exclude` is not a list, or holds an empty string. |
+| `mcp-ops.health.deploy_steps.{name}.load must be true, false or left out.` | A non-boolean `load`. |

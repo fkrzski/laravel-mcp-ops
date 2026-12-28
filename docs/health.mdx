@@ -1,6 +1,6 @@
 ---
 title: Health
-description: What health reads about the app, its disk, cache stores, OPcache and queues in one answer, and the warnings it raises about them.
+description: What health reads about the app, its disk, cache stores, OPcache, queues and deploy steps in one answer, and the warnings it raises.
 ---
 
 `health` takes no arguments and tells in one answer:
@@ -17,7 +17,9 @@ description: What health reads about the app, its disk, cache stores, OPcache an
 - **opcache** — whether it runs, its memory, hit rate and cached scripts, whether it is full and whether
   it checks the files of cached scripts for changes,
 - **queues** — the pending, delayed and reserved jobs of each queue you list, and how long the oldest
-  pending one has waited.
+  pending one has waited,
+- **deploySteps** — the files your deploy should have run and did not, such as migrations: see
+  [Deploy steps](#deploy-steps).
 
 List what the tool reads under `health`:
 
@@ -32,12 +34,71 @@ List what the tool reads under `health`:
     // Warn below this share of the disk free, 0 never warns.
     'disk_free_percent' => 10,
     'queue_wait_seconds' => 600,
+    'deploy_steps' => [
+        'migrations' => [
+            'table' => 'migrations',
+            'column' => 'migration',
+            'paths' => [database_path('migrations')],
+            'load' => true,
+        ],
+    ],
 ],
 ```
 
+## Deploy steps
+
+A deploy step is anything your deploy runs once per file and records in a table. `health` compares the
+files with the table and tells for each step:
+
+- `pending` — the files the table does not hold, with the first 20 by name in `pendingNames`,
+- `skipped` — those whose `shouldRun()` is false,
+- `everyRun` — those whose `shouldOnce()` is false, which run on every deploy and are never recorded.
+
+Migrations are read by default, also with a config published before `deploy_steps` existed. An empty list
+reads no table. For the operations of
+[`laravel-deploy-operations`](https://github.com/TheDragonCode/laravel-deploy-operations), uncomment their
+step in the published config, or add it:
+
+```php title="config/mcp-ops.php" ins={5-11}
+'deploy_steps' => [
+    'migrations' => [
+        // ...
+    ],
+    'operations' => [
+        'table' => 'operations',
+        'column' => 'operation',
+        'paths' => [base_path('operations')],
+        'nested' => true,
+        'load' => true,
+    ],
+],
+```
+
+Any other package takes a step of its own:
+
+| Key | Sets |
+| --- | --- |
+| `table`, `column` | Where the names of the files that ran are. |
+| `paths` | The directories of the files. |
+| `connection` | The connection of the table, the default one when left out. |
+| `nested` | `true` reads the subdirectories too, and the column holds relative paths without `.php`, such as `2026/12/fill_regions`. Otherwise it holds file names, and only files with a `_` in their name count, as with migrations. |
+| `exclude` | Parts of relative paths: a file whose path contains one does not count. |
+| `load` | `true` loads a file that has not run and asks the object it returns its `shouldOnce()` and `shouldRun()`. |
+
+<Aside type="danger" title="Plain scripts">
+Leave `load` out for a step whose files are plain scripts: loading one runs it.
+</Aside>
+
+- List the migrations of your packages and modules in `paths` too. `health` does not look for the paths
+  registered with `loadMigrationsFrom()`, as many packages register theirs only in the console.
+- After the first pending file no other is asked its `shouldRun()`, as the answer can depend on what the
+  pending one does, so it counts as pending. `migrate:status` does the same.
+- A file that fails to load counts as pending, and so does an async operation until its job has run.
+- Every file is pending while the table does not exist.
+
 ## Warnings
 
-`warnings` lists what needs attention, each naming a store, a queue or a driver at most:
+`warnings` lists what needs attention, each naming a store, a queue, a deploy step or a driver at most:
 
 - in production: debug mode on, an `APP_URL` without `https`, and a default queue connection of the
   `sync` driver, mailer of the `log` or `array` transport or cache store of the `array` driver, whatever
@@ -47,17 +108,18 @@ List what the tool reads under `health`:
   is full,
 - OPcache full, or in production checking the files of cached scripts for changes
   (`opcache.validate_timestamps`),
-- a queue whose oldest pending job has waited longer than `queue_wait_seconds`.
+- a queue whose oldest pending job has waited longer than `queue_wait_seconds`,
+- a deploy step with pending files, in every environment.
 
 The `note` of the answer tells both thresholds.
 
 ## Errors
 
-Every part is read on its own, so a Redis server that is down or a queue connection that is not
-configured gives an `error` in its own entry while the rest answers as usual. The error names the class
+Every part is read on its own, so a Redis server that is down, a queue connection that is not
+configured or a deploy step whose database does not answer gives an `error` in its own entry while the rest answers as usual. The error names the class
 of the exception alone, as its message can carry the hosts and credentials of your config. The tool never
 sends a value of your config or `.env` beyond the environment, the release, the debug flag, the driver of
-each cache store you list and the driver a warning names.
+each cache store you list, the names of your deploy steps and the driver a warning names.
 
 ## Reading the answer
 
@@ -76,7 +138,7 @@ each cache store you list and the driver a warning names.
   it answers.
 - A `memcached` store hides a server that is down from the read, so its `stats` are `null` then instead
   of an error.
-- A store or a queue on the `database` driver is read with a query.
+- A store or a queue on the `database` driver and the table of a deploy step are read with a query.
 - Counting the files of a `file` store stops at `cache_files`, and `incomplete` then says so.
 
 <Aside type="caution" title="A cached config">

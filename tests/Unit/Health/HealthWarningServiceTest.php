@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Fkrzski\LaravelMcpOps\Dto\Health\ApplicationHealthDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\CacheStoreHealthDto;
+use Fkrzski\LaravelMcpOps\Dto\Health\DeployStepHealthDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\DiskHealthDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\FileCacheStatsDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\OpcacheHealthDto;
@@ -26,6 +27,7 @@ const NO_EVICTION_WARNING = 'Cache store redis: its Redis server has a memory li
 const OPCACHE_FULL_WARNING = 'OPcache is full, so scripts that do not fit run uncached and are compiled again on every request. Raise opcache.memory_consumption or opcache.max_accelerated_files.';
 const TIMESTAMPS_WARNING = 'OPcache checks the files of cached scripts for changes in production, which costs a look at the file system on every include. Set opcache.validate_timestamps to 0 and restart PHP on deploy.';
 const QUEUE_WAIT_WARNING = 'Queue redis:tracking: its oldest pending job has waited longer than mcp-ops.health.queue_wait_seconds allows, so its workers fall behind or none are running.';
+const DEPLOY_STEP_WARNING = 'Deploy step migrations: 1 file has not run, so the code may expect what is not there yet. Run the step again and read its output.';
 
 beforeEach(function (): void {
     app()->detectEnvironment(static fn (): string => 'production');
@@ -46,6 +48,7 @@ beforeEach(function (): void {
  *
  * @param  list<CacheStoreHealthDto>  $cache
  * @param  list<QueueHealthDto>  $queues
+ * @param  list<DeployStepHealthDto>  $deploySteps
  * @return list<string>
  */
 function healthWarnings(
@@ -54,13 +57,14 @@ function healthWarnings(
     array $cache = [],
     ?OpcacheHealthDto $opcache = null,
     array $queues = [],
+    array $deploySteps = [],
     int $diskFreePercent = 10,
     int $queueWaitSeconds = 600,
 ): array {
     $application = new ApplicationHealthDto('production', null, $debug, '13.0.0', '8.5.0', maintenance: false, configCached: true, routesCached: true, eventsCached: true, viewsCached: true, error: null);
 
     return new HealthWarningService(app(Application::class), app(ConfigRepository::class), new HealthConfig([], [], 100, null, $diskFreePercent, $queueWaitSeconds))
-        ->warnings($application, $disk ?? new DiskHealthDto(500, 1_000, []), $cache, $opcache ?? runningOpcache(), $queues);
+        ->warnings($application, $disk ?? new DiskHealthDto(500, 1_000, []), $cache, $opcache ?? runningOpcache(), $queues, $deploySteps);
 }
 
 function runningOpcache(bool $full = false, bool $validatesTimestamps = false): OpcacheHealthDto
@@ -78,11 +82,17 @@ function waitingQueue(?int $oldestPendingSeconds): QueueHealthDto
     return new QueueHealthDto('redis', 'tracking', 1, 1, 0, 0, $oldestPendingSeconds, error: null);
 }
 
+function deployStepHealth(string $step, ?int $pending): DeployStepHealthDto
+{
+    return new DeployStepHealthDto($step, $pending, [], skipped: 3, everyRun: 2, error: null);
+}
+
 it('warns about nothing while every part is in order', function (): void {
     expect(healthWarnings(
         disk: new DiskHealthDto(100, 1_000, []),
         cache: [redisStoreHealth('redis', 1_000, 'allkeys-lru')],
         queues: [waitingQueue(600)],
+        deploySteps: [deployStepHealth('migrations', 0)],
     ))->toBeEmpty();
 });
 
@@ -194,6 +204,19 @@ it('warns about a queue whose oldest pending job waited longer than the threshol
     'no pending job' => [null, 0, []],
 ]);
 
+it('warns about the pending files of each deploy step, in any environment', function (string $environment): void {
+    app()->detectEnvironment(static fn (): string => $environment);
+
+    expect(healthWarnings(deploySteps: [deployStepHealth('migrations', 1), deployStepHealth('operations', 12), deployStepHealth('scripts', 0)]))->toBe([
+        DEPLOY_STEP_WARNING,
+        'Deploy step operations: 12 files have not run, so the code may expect what is not there yet. Run the step again and read its output.',
+    ]);
+})->with(['production', 'local']);
+
+it('warns about no deploy step that could not be read', function (): void {
+    expect(healthWarnings(deploySteps: [new DeployStepHealthDto('migrations', null, null, null, null, RuntimeException::class)]))->toBeEmpty();
+});
+
 it('lists the warnings in the order of the parts of the answer', function (): void {
     config(['app.url' => 'http://example.com', 'queue.default' => 'sync', 'queue.connections.sync' => ['driver' => 'sync'], 'mail.default' => 'log', 'mail.mailers.log' => ['transport' => 'log'], 'cache.default' => 'array', 'cache.stores.array' => ['driver' => 'array']]);
 
@@ -203,6 +226,7 @@ it('lists the warnings in the order of the parts of the answer', function (): vo
         cache: [redisStoreHealth('redis', 1_000, 'noeviction')],
         opcache: runningOpcache(full: true, validatesTimestamps: true),
         queues: [waitingQueue(601)],
+        deploySteps: [deployStepHealth('migrations', 1)],
     );
 
     expect($warnings)->toBe([
@@ -216,10 +240,11 @@ it('lists the warnings in the order of the parts of the answer', function (): vo
         OPCACHE_FULL_WARNING,
         TIMESTAMPS_WARNING,
         QUEUE_WAIT_WARNING,
+        DEPLOY_STEP_WARNING,
     ]);
 });
 
-it('names no value of the config but a store, a queue or a driver', function (): void {
+it('names no value of the config but a store, a queue, a deploy step or a driver', function (): void {
     config(['app.url' => 'http://internal.example.com:8443']);
 
     $warnings = healthWarnings(disk: new DiskHealthDto(0, 1_000, []), queues: [waitingQueue(9_999)], diskFreePercent: 37, queueWaitSeconds: 4_321);

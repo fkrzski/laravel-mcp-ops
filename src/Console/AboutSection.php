@@ -7,10 +7,12 @@ namespace Fkrzski\LaravelMcpOps\Console;
 use Closure;
 use Fkrzski\LaravelMcpOps\Enums\ToolEnum;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
+use Fkrzski\LaravelMcpOps\Support\Health\HealthConfig;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
 use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
 use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
 use Fkrzski\LaravelMcpOps\Support\ToolAccess;
+use Fkrzski\LaravelMcpOps\ValueObjects\Health\DeployStep;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 
@@ -25,6 +27,7 @@ final readonly class AboutSection
         private LogRedactionService $logRedactionService,
         private ToolAccess $toolAccess,
         private ScheduleConfig $scheduleConfig,
+        private HealthConfig $healthConfig,
         private SlowQueryConfig $slowQueryConfig,
     ) {}
 
@@ -38,6 +41,7 @@ final readonly class AboutSection
             'Ability' => $this->ability(...),
             'Log sources' => $this->logSources(...),
             'Schedule source' => $this->scheduleSource(...),
+            'Deploy steps' => $this->deploySteps(...),
             'Masks' => $this->masks(...),
             'Slow queries' => $this->slowQueries(...),
         ];
@@ -69,6 +73,13 @@ final readonly class AboutSection
     private function scheduleSource(): string
     {
         return $this->scheduleConfig->source ?? 'none';
+    }
+
+    private function deploySteps(): string
+    {
+        $names = array_map(static fn (DeployStep $step): string => $step->name, $this->healthConfig->deploySteps);
+
+        return $names === [] ? 'none' : implode(', ', $names);
     }
 
     private function slowQueries(): string

@@ -23,6 +23,7 @@ use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
 use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
 use Fkrzski\LaravelMcpOps\Support\Queues\RedisHorizonHeartbeats;
 use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
+use Fkrzski\LaravelMcpOps\ValueObjects\Health\DeployStep;
 use Fkrzski\LaravelMcpOps\ValueObjects\Health\MonitoredQueue;
 use Illuminate\Config\Repository as ConfigRepository;
 use Illuminate\Contracts\Events\Dispatcher;
@@ -91,6 +92,7 @@ final class McpOpsServiceProvider extends ServiceProvider
             /** @var list<string> $queues */
             $queues = $config->array('mcp-ops.health.queues', []);
             $release = $config->get('mcp-ops.health.release');
+            $deploySteps = $config->array('mcp-ops.health.deploy_steps', []);
 
             return new HealthConfig(
                 cacheStores: $cacheStores,
@@ -100,6 +102,10 @@ final class McpOpsServiceProvider extends ServiceProvider
                 release: is_string($release) && $release !== '' ? $release : null,
                 diskFreePercent: $config->integer('mcp-ops.health.disk_free_percent', 10),
                 queueWaitSeconds: $config->integer('mcp-ops.health.queue_wait_seconds', 600),
+                // A config published before the deploy steps existed still looks for pending migrations.
+                deploySteps: $config->has('mcp-ops.health.deploy_steps')
+                    ? array_map(static fn (int|string $name, mixed $step): DeployStep => DeployStep::fromConfig((string) $name, $step), array_keys($deploySteps), $deploySteps)
+                    : [DeployStep::migrations($app->databasePath('migrations'))],
             );
         });
 

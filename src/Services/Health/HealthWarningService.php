@@ -6,6 +6,7 @@ namespace Fkrzski\LaravelMcpOps\Services\Health;
 
 use Fkrzski\LaravelMcpOps\Dto\Health\ApplicationHealthDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\CacheStoreHealthDto;
+use Fkrzski\LaravelMcpOps\Dto\Health\DeployStepHealthDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\DiskHealthDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\OpcacheHealthDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\QueueHealthDto;
@@ -15,7 +16,7 @@ use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Foundation\Application;
 
 /**
- * What in the answer of the health tool needs attention, each named without a value of the config but a store, a queue or a driver.
+ * What in the answer of the health tool needs attention, each named without a value of the config but a store, a queue, a deploy step or a driver.
  */
 final readonly class HealthWarningService
 {
@@ -39,6 +40,8 @@ final readonly class HealthWarningService
 
     private const string QUEUE_WAIT = 'Queue %s: its oldest pending job has waited longer than mcp-ops.health.queue_wait_seconds allows, so its workers fall behind or none are running.';
 
+    private const string DEPLOY_STEP = 'Deploy step %s: %d %s not run, so the code may expect what is not there yet. Run the step again and read its output.';
+
     public function __construct(
         private Application $app,
         private ConfigRepository $config,
@@ -50,9 +53,10 @@ final readonly class HealthWarningService
      *
      * @param  list<CacheStoreHealthDto>  $cache
      * @param  list<QueueHealthDto>  $queues
+     * @param  list<DeployStepHealthDto>  $deploySteps
      * @return list<string>
      */
-    public function warnings(ApplicationHealthDto $application, DiskHealthDto $disk, array $cache, OpcacheHealthDto $opcache, array $queues): array
+    public function warnings(ApplicationHealthDto $application, DiskHealthDto $disk, array $cache, OpcacheHealthDto $opcache, array $queues, array $deploySteps = []): array
     {
         $production = $this->app->isProduction();
         $warnings = $production ? $this->productionWarnings($application) : [];
@@ -78,6 +82,12 @@ final readonly class HealthWarningService
         foreach ($queues as $queue) {
             if ($queue->oldestPendingSeconds !== null && $queue->oldestPendingSeconds > $this->healthConfig->queueWaitSeconds) {
                 $warnings[] = sprintf(self::QUEUE_WAIT, $queue->connection.':'.$queue->queue);
+            }
+        }
+
+        foreach ($deploySteps as $deployStep) {
+            if ($deployStep->pending > 0) {
+                $warnings[] = sprintf(self::DEPLOY_STEP, $deployStep->step, $deployStep->pending, $deployStep->pending === 1 ? 'file has' : 'files have');
             }
         }
 

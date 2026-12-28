@@ -18,10 +18,13 @@ use Fkrzski\LaravelMcpOps\Services\Queues\QueueService;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Illuminate\Console\Application as ConsoleApplication;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Console\Kernel;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Laravel\Horizon\Contracts\JobRepository;
 use Laravel\Horizon\Contracts\MasterSupervisorRepository;
@@ -74,6 +77,30 @@ function logDirectory(): string
     File::ensureDirectoryExists($directory);
 
     return $directory;
+}
+
+/**
+ * An empty database in memory as the default connection, for the tables of the deploy steps.
+ */
+function useDeployDatabase(): void
+{
+    config(['database.default' => 'deploy', 'database.connections.deploy' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
+}
+
+/**
+ * The table of a deploy step once these files ran.
+ *
+ * @param  list<string>  $names
+ */
+function recordDeployFiles(string $table, string $column, array $names, ?string $connection = null): void
+{
+    Schema::connection($connection)->create($table, static function (Blueprint $blueprint) use ($column): void {
+        $blueprint->id();
+        $blueprint->string($column);
+        $blueprint->integer('batch');
+    });
+
+    DB::connection($connection)->table($table)->insert(array_map(static fn (string $name): array => [$column => $name, 'batch' => 1], $names));
 }
 
 function logLimits(?int $pageCharacters = null, ?int $scanBytes = null, ?int $entryCharacters = null, ?int $lineCharacters = null, ?int $frameCharacters = null): LogLimits

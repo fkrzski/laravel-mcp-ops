@@ -81,8 +81,16 @@ When the package booted in the PHP process that answered a call: once per worker
 _Avoid_: uptime, boot time
 
 **Warning**:
-Something in the answer of `health` that needs attention, such as a nearly full disk, named by a store, a queue or a driver at most; a part that could not be read carries an error instead.
+Something in the answer of `health` that needs attention, such as a nearly full disk, named by a store, a queue, a deploy step or a driver at most; a part that could not be read carries an error instead.
 _Avoid_: alert, issue
+
+**Deploy step**:
+What a deploy runs once per file and records in a table, such as the migrations.
+_Avoid_: operation (one package's name for its files), task
+
+**Pending file**:
+A file of a deploy step its table does not record and the next deploy would run; not one that declines to run or runs on every deploy.
+_Avoid_: missing file, failed file
 
 ## Queues
 

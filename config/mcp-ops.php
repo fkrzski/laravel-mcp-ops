@@ -105,8 +105,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | The health tool tells the state of the application, its disk and
-    | OPcache, and of the cache stores and queues listed here. It only reads:
-    | a store or a queue of the database driver is read with a query.
+    | OPcache, and of the cache stores, queues and deploy steps listed here.
+    | It only reads: a store or a queue of the database driver and the table
+    | of a deploy step are read with a query.
     |
     | - cache_stores: stores of cache.stores it reads a key of, of any
     |   driver, such as ['redis', 'file']. A redis, memcached or file store
@@ -122,6 +123,24 @@ return [
     |   less free space than this share of it. 0 never warns.
     | - queue_wait_seconds: warn once the oldest pending job of a queue
     |   above has waited longer than this.
+    | - deploy_steps: what your deploy runs once per file and records in a
+    |   table, by a name of your choice. It warns about files the table does
+    |   not hold. An empty list reads no table.
+    |
+    | A deploy step takes:
+    |
+    | - table and column: where the names of the files that ran are.
+    | - paths: the directories of the files. List those of your packages and
+    |   modules too: it finds none on its own.
+    | - connection: the connection of the table, left out the default one.
+    | - nested: true reads the subdirectories too, and the column then holds
+    |   paths relative to the directory, such as 2026/12/fill_regions.
+    |   Otherwise it holds file names, and only names with a _ count, as
+    |   with migrations.
+    | - exclude: passes over files whose relative path contains one of these.
+    | - load: true loads a file that has not run and asks the object it
+    |   returns its shouldOnce() and shouldRun(): one that answers false is
+    |   not pending. Leave it out for plain scripts, as loading runs them.
     |
     */
 
@@ -132,6 +151,23 @@ return [
         'release' => null,
         'disk_free_percent' => 10,
         'queue_wait_seconds' => 600,
+        'deploy_steps' => [
+            'migrations' => [
+                'table' => 'migrations',
+                'column' => 'migration',
+                'paths' => [database_path('migrations')],
+                'load' => true,
+            ],
+
+            // dragon-code/laravel-deploy-operations, with the table and path of config/deploy-operations.php.
+            // 'operations' => [
+            //     'table' => 'operations',
+            //     'column' => 'operation',
+            //     'paths' => [base_path('operations')],
+            //     'nested' => true,
+            //     'load' => true,
+            // ],
+        ],
     ],
 
     /*

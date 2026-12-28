@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name(ToolEnum::Health->value)]
-#[Description('Tells the state of this application in one answer: its environment, release, debug and maintenance mode, Laravel and PHP versions, which caches are built and when the process that answered started; the free disk space and what its logs take; whether its cache stores answer and how fast, with memory, evictions and hit ratio of their Redis or Memcached servers; OPcache; and the jobs waiting in its queues. A part that cannot be read, such as a Redis server that is down, comes with an error while the others answer as usual. Start here to see whether the application and the services it relies on are up, and read warnings first.')]
+#[Description('Tells the state of this application in one answer: its environment, release, debug and maintenance mode, Laravel and PHP versions, which caches are built and when the process that answered started; the free disk space and what its logs take; whether its cache stores answer and how fast, with memory, evictions and hit ratio of their Redis or Memcached servers; OPcache; the jobs waiting in its queues; and the files of its deploy steps, such as migrations, that have not run. A part that cannot be read, such as a Redis server that is down, comes with an error while the others answer as usual. Start here to see whether the application and the services it relies on are up, and read warnings first.')]
 #[IsReadOnly]
 #[IsIdempotent]
 final class HealthTool extends Tool

@@ -41,6 +41,7 @@ it('shows the default config', function (): void {
         'ability' => 'none',
         'log_sources' => 'laravel (monolog, 0 backups)',
         'schedule_source' => 'none',
+        'deploy_steps' => 'migrations',
         'masks' => 'secrets, emails, ip_addresses, user_ids, sql_values, call_arguments',
         'slow_queries' => 'off',
     ]);
@@ -56,6 +57,7 @@ it('shows the ability, the sources and the masks configured', function (): void 
             'edge' => ['format' => 'caddy', 'path' => '/var/log/caddy.log', 'rotation' => 'caddy'],
         ],
         'mcp-ops.schedule.source' => 'horizon',
+        'mcp-ops.health.deploy_steps.operations' => ['table' => 'operations', 'column' => 'operation', 'paths' => ['/app/operations']],
         'mcp-ops.masks' => ['emails' => false, 'ip_addresses' => false, 'user_ids' => false, 'sql_values' => false, 'call_arguments' => false],
         'mcp-ops.custom_masks' => ['~a~' => 'b'],
     ]);
@@ -65,6 +67,7 @@ it('shows the ability, the sources and the masks configured', function (): void 
         'ability' => 'read-logs',
         'log_sources' => 'laravel (monolog, daily), horizon (console, 5 backups), server (caddy, 5 backups), edge (caddy, caddy)',
         'schedule_source' => 'horizon',
+        'deploy_steps' => 'migrations, operations',
         'masks' => 'secrets, 1 custom',
         'slow_queries' => 'off',
     ]);
@@ -74,6 +77,12 @@ it('marks a tool switched off', function (): void {
     config(['mcp-ops.tools.log-entries' => false]);
 
     expect(mcpOpsAboutSection()['tools'])->toBe('log-entries (off), exceptions, schedule, health, queues, requests, slow-queries');
+});
+
+it('says when no deploy step is read', function (): void {
+    config(['mcp-ops.health.deploy_steps' => []]);
+
+    expect(mcpOpsAboutSection()['deploy_steps'])->toBe('none');
 });
 
 it('says when no mask applies', function (): void {

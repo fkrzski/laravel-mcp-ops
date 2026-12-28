@@ -41,7 +41,7 @@ final readonly class HealthService
     /** A key no application stores, so reading it changes nothing. */
     private const string PROBE_KEY = 'mcp-ops:health-probe';
 
-    private const string NOTE = 'The state of this application as the PHP process that answered this call sees it (meta.process), such as a worker of the web server: debug and opcache describe that process, while the scheduler and the queue workers run in the CLI, which has an OPcache of its own and can run on another config. Sizes and memory are in bytes. application tells whether the config, routes, events and views are cached; maintenance is null when the maintenance driver failed to answer. application.release is the version the application names itself, null without one. meta.processStartedAt is when the application booted in the process that answered: once per worker under Octane, which also restarts a worker after its max requests, and on every request under PHP-FPM, so the release that runs was deployed no later than then. disk tells the free and total space of the filesystem storage_path() sits on and what the files of each log source take. cache reads a key no application stores from each store, straight from the store and without writing, and tells how many ms that took. stats are what the backend tells: INFO of the server of a redis store, where stores on one server share every number but keys, the keys in the database of their connection; the stats summed over the servers of a memcached store that answer; the files in the directory of a file store, up to %d of them. maxMemory is null without a limit, maxMemoryPolicy tells which keys Redis evicts once it reaches it, and hitRatio, of the key lookups since the server started, is null before any. A memcached store hides a server that is down, so its stats are null then instead of an error. opcache.hitRate is a percentage, full means scripts that do not fit run uncached, validatesTimestamps that it checks the file of a cached script for changes, and usedMemory is null when PHP tells it below zero, as it can in a thread of a ZTS build such as FrankenPHP. queues counts the pending, delayed and reserved jobs of each queue, size being all of them, and how many seconds the oldest pending job has waited. A part that could not be read leaves its numbers null and names in error the class of the exception it failed with; the message is left out, as it can name the hosts and credentials of the config. warnings lists what needs attention: debug mode, an APP_URL without https and a default queue connection of the sync driver, mailer of the log or array transport or cache store of the array driver, each in production; less than %d%% of the disk free; a Redis server with a memory limit that evicts no keys; OPcache full, or validating timestamps in production; and a queue whose oldest pending job has waited more than %d seconds. A warning names a store, a queue or a driver, never another value of the config.';
+    private const string NOTE = 'The state of this application as the PHP process that answered this call sees it (meta.process), such as a worker of the web server: debug and opcache describe that process, while the scheduler and the queue workers run in the CLI, which has an OPcache of its own and can run on another config. Sizes and memory are in bytes. application tells whether the config, routes, events and views are cached; maintenance is null when the maintenance driver failed to answer. application.release is the version the application names itself, null without one. meta.processStartedAt is when the application booted in the process that answered: once per worker under Octane, which also restarts a worker after its max requests, and on every request under PHP-FPM, so the release that runs was deployed no later than then. disk tells the free and total space of the filesystem storage_path() sits on and what the files of each log source take. cache reads a key no application stores from each store, straight from the store and without writing, and tells how many ms that took. stats are what the backend tells: INFO of the server of a redis store, where stores on one server share every number but keys, the keys in the database of their connection; the stats summed over the servers of a memcached store that answer; the files in the directory of a file store, up to %d of them. maxMemory is null without a limit, maxMemoryPolicy tells which keys Redis evicts once it reaches it, and hitRatio, of the key lookups since the server started, is null before any. A memcached store hides a server that is down, so its stats are null then instead of an error. opcache.hitRate is a percentage, full means scripts that do not fit run uncached, validatesTimestamps that it checks the file of a cached script for changes, and usedMemory is null when PHP tells it below zero, as it can in a thread of a ZTS build such as FrankenPHP. queues counts the pending, delayed and reserved jobs of each queue, size being all of them, and how many seconds the oldest pending job has waited. deploySteps lists the steps of the deploy, such as the migrations, whose table records each file that ran: pending counts the files it does not record, so the code may expect what is not there yet, and pendingNames holds the first %d of them. A file that runs on a queue is pending until its job has run. skipped files decline to run and everyRun files run on every deploy and are never recorded, so neither is pending. A part that could not be read leaves its numbers null and names in error the class of the exception it failed with; the message is left out, as it can name the hosts and credentials of the config. warnings lists what needs attention: debug mode, an APP_URL without https and a default queue connection of the sync driver, mailer of the log or array transport or cache store of the array driver, each in production; less than %d%% of the disk free; a Redis server with a memory limit that evicts no keys; OPcache full, or validating timestamps in production; a queue whose oldest pending job has waited more than %d seconds; and a deploy step with pending files. A warning names a store, a queue, a deploy step or a driver, never another value of the config.';
 
     /**
      * @param  Closure(bool): (array<array-key, mixed>|false)  $opcacheStatus  opcache_get_status(), of the process that answers.
@@ -56,6 +56,7 @@ final readonly class HealthService
         private LogRedactionService $logRedactionService,
         private HealthConfig $healthConfig,
         private HealthWarningService $healthWarningService,
+        private DeployStepService $deployStepService,
         private Closure $opcacheStatus,
         private CarbonImmutable $processStartedAt,
     ) {}
@@ -67,6 +68,7 @@ final readonly class HealthService
         $cache = array_map($this->cacheStore(...), $this->healthConfig->cacheStores);
         $opcache = $this->opcache();
         $queues = array_map($this->queue(...), $this->healthConfig->queues);
+        $deploySteps = array_map($this->deployStepService->read(...), $this->healthConfig->deploySteps);
 
         return new HealthDto(
             meta: new HealthMetaDto(
@@ -76,13 +78,14 @@ final readonly class HealthService
                 checkedAt: CarbonImmutable::now()->format('Y-m-d H:i:s'),
                 timezone: date_default_timezone_get(),
             ),
-            warnings: $this->healthWarningService->warnings($application, $disk, $cache, $opcache, $queues),
+            warnings: $this->healthWarningService->warnings($application, $disk, $cache, $opcache, $queues, $deploySteps),
             application: $application,
             disk: $disk,
             cache: $cache,
             opcache: $opcache,
             queues: $queues,
-            note: sprintf(self::NOTE, $this->healthConfig->cacheFiles, $this->healthConfig->diskFreePercent, $this->healthConfig->queueWaitSeconds),
+            deploySteps: $deploySteps,
+            note: sprintf(self::NOTE, $this->healthConfig->cacheFiles, DeployStepService::MAX_NAMES, $this->healthConfig->diskFreePercent, $this->healthConfig->queueWaitSeconds),
         );
     }
 
