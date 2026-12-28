@@ -28,13 +28,19 @@ beforeEach(function (): void {
     // The cache and queue managers reach Redis through the redis binding, which the contract aliases.
     app()->instance('redis', $redis);
 
+    useDeployDatabase();
+    recordDeployFiles('migrations', 'migration', []);
+
     config([
         'queue.default' => 'sync',
         'cache.stores.array' => ['driver' => 'array'],
         'cache.stores.redis' => ['driver' => 'redis', 'connection' => 'cache'],
         'queue.connections.redis' => ['driver' => 'redis', 'connection' => 'default', 'queue' => 'default'],
         // A disk of the tests may be nearly full.
-        'mcp-ops.health' => ['cache_stores' => ['redis', 'array', 'missing'], 'queues' => ['tracking', 'redis:syp', 'missing:mails'], 'release' => 'v5.6.1', 'disk_free_percent' => 0],
+        'mcp-ops.health' => ['cache_stores' => ['redis', 'array', 'missing'], 'queues' => ['tracking', 'redis:syp', 'missing:mails'], 'release' => 'v5.6.1', 'disk_free_percent' => 0, 'deploy_steps' => [
+            'migrations' => ['table' => 'migrations', 'column' => 'migration', 'paths' => [database_path('no-migrations')]],
+            'operations' => ['table' => 'operations', 'column' => 'operation', 'paths' => [base_path('operations')], 'connection' => 'missing'],
+        ]],
     ]);
 });
 
@@ -53,6 +59,8 @@ it('tells every part of the application, a failing one with its error alone', fu
             '"queues":[{"connection":"sync","queue":"tracking","size":0,"pending":0,"delayed":0,"reserved":0,"oldestPendingSeconds":null,"error":null}',
             '{"connection":"redis","queue":"syp","size":null,"pending":null,"delayed":null,"reserved":null,"oldestPendingSeconds":null,"error":"RuntimeException"}',
             '{"connection":"missing","queue":"mails","size":null,"pending":null,"delayed":null,"reserved":null,"oldestPendingSeconds":null,"error":"InvalidArgumentException"}',
+            '"deploySteps":[{"step":"migrations","pending":0,"pendingNames":[],"skipped":0,"everyRun":0,"error":null}',
+            '{"step":"operations","pending":null,"pendingNames":null,"skipped":null,"everyRun":null,"error":"InvalidArgumentException"}]',
             'the message is left out, as it can name the hosts and credentials of the config',
         ])
         ->assertDontSee(['redis-secret-host', 'Connection refused']);

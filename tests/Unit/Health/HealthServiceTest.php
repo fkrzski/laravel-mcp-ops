@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Fkrzski\LaravelMcpOps\Dto\Health\CacheStoreHealthDto;
+use Fkrzski\LaravelMcpOps\Dto\Health\DeployStepHealthDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\FileCacheStatsDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\HealthDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\HealthMetaDto;
@@ -12,11 +13,13 @@ use Fkrzski\LaravelMcpOps\Dto\Health\OpcacheHealthDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\QueueHealthDto;
 use Fkrzski\LaravelMcpOps\Dto\Health\ServerStatsDto;
 use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
+use Fkrzski\LaravelMcpOps\Services\Health\DeployStepService;
 use Fkrzski\LaravelMcpOps\Services\Health\HealthService;
 use Fkrzski\LaravelMcpOps\Services\Health\HealthWarningService;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
 use Fkrzski\LaravelMcpOps\Support\Health\HealthConfig;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
+use Fkrzski\LaravelMcpOps\ValueObjects\Health\DeployStep;
 use Fkrzski\LaravelMcpOps\ValueObjects\Health\MonitoredQueue;
 use Illuminate\Cache\FileStore;
 use Illuminate\Cache\MemcachedStore;
@@ -53,6 +56,7 @@ afterEach(function (): void {
  * @param  (Closure(bool): (array<array-key, mixed>|false))|null  $opcacheStatus  OPcache off by default, as in the CLI.
  * @param  list<string>  $cacheStores
  * @param  CacheFactory|null  $cache  The cache of the application by default.
+ * @param  list<DeployStep>  $deploySteps
  */
 function readHealth(
     array $queueConnections = [],
@@ -64,6 +68,7 @@ function readHealth(
     ?string $release = null,
     int $diskFreePercent = 0,
     int $queueWaitSeconds = 600,
+    array $deploySteps = [],
 ): HealthDto {
     /** @var QueueFactory&MockInterface $queue */
     $queue = Mockery::mock(QueueFactory::class);
@@ -75,7 +80,7 @@ function readHealth(
     }
 
     // A disk of the tests may be nearly full, so by default it never warns here.
-    $healthConfig = new HealthConfig($cacheStores, $queues, $cacheFiles, $release, $diskFreePercent, $queueWaitSeconds);
+    $healthConfig = new HealthConfig($cacheStores, $queues, $cacheFiles, $release, $diskFreePercent, $queueWaitSeconds, $deploySteps);
 
     return new HealthService(
         app(Application::class),
@@ -86,6 +91,7 @@ function readHealth(
         new LogRedactionService([MaskEnum::Secrets, MaskEnum::Emails], ['~a~' => 'b']),
         $healthConfig,
         new HealthWarningService(app(Application::class), app(ConfigRepository::class), $healthConfig),
+        app(DeployStepService::class),
         $opcacheStatus ?? static fn (bool $includeScripts): false => false,
         CarbonImmutable::parse('2026-11-05 09:30:00'),
     )->health();
@@ -572,4 +578,23 @@ it('keeps the queue when counting it fails', function (): void {
     $connection->shouldReceive('size')->andThrow(new RuntimeException('Connection refused'));
 
     expect(readHealth(queueConnections: ['redis' => $connection], queues: [new MonitoredQueue('redis', 'tracking')])->queues[0]->error)->toBe(RuntimeException::class);
+});
+
+it('tells the files of each deploy step that have not run and warns about them, a failing step with its error alone', function (): void {
+    useDeployDatabase();
+    File::put($this->directory.'/2026_add_region.php', '<?php');
+
+    $health = readHealth(deploySteps: [
+        new DeployStep('operations', 'operations', 'operation', [$this->directory], 'missing'),
+        new DeployStep('migrations', 'migrations', 'migration', [$this->directory]),
+    ]);
+
+    expect($health->deploySteps)->toEqual([
+        new DeployStepHealthDto('operations', null, null, null, null, InvalidArgumentException::class),
+        new DeployStepHealthDto('migrations', 1, ['2026_add_region'], 0, 0, error: null),
+    ])->and($health->warnings)->toBe(['Deploy step migrations: 1 file has not run, so the code may expect what is not there yet. Run the step again and read its output.']);
+});
+
+it('tells how many pending files it names in the note', function (): void {
+    expect(readHealth()->note)->toContain('pendingNames holds the first 20 of them');
 });

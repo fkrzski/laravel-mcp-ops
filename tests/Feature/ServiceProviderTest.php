@@ -19,6 +19,7 @@ use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
 use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
 use Fkrzski\LaravelMcpOps\Support\Queues\RedisHorizonHeartbeats;
 use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
+use Fkrzski\LaravelMcpOps\ValueObjects\Health\DeployStep;
 use Fkrzski\LaravelMcpOps\ValueObjects\Health\MonitoredQueue;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
@@ -112,22 +113,47 @@ it('tells the schedule tool the environment of the application', function (): vo
 });
 
 it('reads neither a cache store, a queue nor a release by default, with the default thresholds', function (): void {
-    expect(app(HealthConfig::class))->toEqual(new HealthConfig(cacheStores: [], queues: [], cacheFiles: 100_000, release: null, diskFreePercent: 10, queueWaitSeconds: 600));
+    expect(app(HealthConfig::class))->toEqual(new HealthConfig(cacheStores: [], queues: [], cacheFiles: 100_000, release: null, diskFreePercent: 10, queueWaitSeconds: 600, deploySteps: [DeployStep::migrations(database_path('migrations'))]));
 });
 
 it('reads the cache stores, the queues, the release and the thresholds of the health tool from the config', function (): void {
     config([
         'queue.default' => 'redis',
-        'mcp-ops.health' => ['cache_stores' => ['redis', 'file'], 'queues' => ['tracking', 'sqs:reports'], 'cache_files' => 500, 'release' => 'v5.6.1', 'disk_free_percent' => 5, 'queue_wait_seconds' => 300],
+        'mcp-ops.health' => ['cache_stores' => ['redis', 'file'], 'queues' => ['tracking', 'sqs:reports'], 'cache_files' => 500, 'release' => 'v5.6.1', 'disk_free_percent' => 5, 'queue_wait_seconds' => 300, 'deploy_steps' => ['scripts' => ['table' => 'scripts', 'column' => 'name', 'paths' => ['/app/scripts']]]],
     ]);
 
-    expect(app(HealthConfig::class))->toEqual(new HealthConfig(['redis', 'file'], [new MonitoredQueue('redis', 'tracking'), new MonitoredQueue('sqs', 'reports')], 500, 'v5.6.1', 5, 300));
+    expect(app(HealthConfig::class))->toEqual(new HealthConfig(['redis', 'file'], [new MonitoredQueue('redis', 'tracking'), new MonitoredQueue('sqs', 'reports')], 500, 'v5.6.1', 5, 300, [new DeployStep('scripts', 'scripts', 'name', ['/app/scripts'])]));
 });
 
 it('reads neither a cache store, a queue nor a release with a config published before the health tool existed', function (): void {
     config(['mcp-ops.health' => null]);
 
-    expect(app(HealthConfig::class))->toEqual(new HealthConfig(cacheStores: [], queues: [], cacheFiles: 100_000, release: null, diskFreePercent: 10, queueWaitSeconds: 600));
+    expect(app(HealthConfig::class))->toEqual(new HealthConfig(cacheStores: [], queues: [], cacheFiles: 100_000, release: null, diskFreePercent: 10, queueWaitSeconds: 600, deploySteps: [DeployStep::migrations(database_path('migrations'))]));
+});
+
+it('reads no deploy step with an empty list', function (): void {
+    config(['mcp-ops.health.deploy_steps' => []]);
+
+    expect(app(HealthConfig::class)->deploySteps)->toBeEmpty();
+});
+
+it('names a deploy step without a name by its position', function (): void {
+    config(['mcp-ops.health.deploy_steps' => [['table' => 'scripts', 'column' => 'name', 'paths' => ['/app/scripts']]]]);
+
+    expect(app(HealthConfig::class)->deploySteps)->toEqual([new DeployStep('0', 'scripts', 'name', ['/app/scripts'])]);
+});
+
+it('ships the operations of laravel-deploy-operations ready to uncomment', function (): void {
+    $directory = logDirectory();
+    File::put($directory.'/mcp-ops.php', (string) preg_replace('~^( +)// (?=[ \'\]])~m', '$1', File::get(__DIR__.'/../../config/mcp-ops.php')));
+
+    config(['mcp-ops' => File::getRequire($directory.'/mcp-ops.php')]);
+    File::deleteDirectory($directory);
+
+    expect(app(HealthConfig::class)->deploySteps)->toEqual([
+        DeployStep::migrations(database_path('migrations')),
+        new DeployStep('operations', 'operations', 'operation', [base_path('operations')], nested: true, load: true),
+    ]);
 });
 
 it('names no release with an empty one, as env() reads a variable left empty', function (): void {
