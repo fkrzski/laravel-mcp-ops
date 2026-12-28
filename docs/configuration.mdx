@@ -120,6 +120,12 @@ Every file but `path` may be gzipped, as logrotate leaves it with `compress`: `h
 file cannot be read from its end, so it is inflated whole, 2 MB in memory and the rest in the temporary
 directory of PHP. Reading one needs the `zlib` extension.
 
+## Deploy steps
+
+`health` warns about migrations that have not run. To have it check what else your deploy runs once per
+file, such as the operations of `laravel-deploy-operations`, or migrations in other directories, set
+[`health.deploy_steps`](/laravel-mcp-ops/health#deploy-steps).
+
 ## Slow queries
 
 The [recorder of slow queries](/laravel-mcp-ops/slow-queries) is off until you turn it on:

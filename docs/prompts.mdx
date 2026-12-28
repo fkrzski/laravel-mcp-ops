@@ -18,7 +18,8 @@ as a command. Add them to your server next to the tools, or serve `OpsServer`, w
 ## after-deploy
 
 `after-deploy` takes `since` (`Y-m-d H:i`, in the time zone of the logs) and starts with `health`, as a
-process started before `since` still runs the old code. It then compares rates, not raw counts, with the
+process started before `since` still runs the old code and a [deploy step](/laravel-mcp-ops/health#deploy-steps)
+with pending files, such as migrations, is a likely cause of new errors. It then compares rates, not raw counts, with the
 day before:
 
 - the errors of each hour after `since` with the same hours in `exceptions`,
