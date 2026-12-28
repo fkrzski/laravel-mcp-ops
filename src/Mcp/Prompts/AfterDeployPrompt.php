@@ -54,7 +54,7 @@ final class AfterDeployPrompt extends Prompt
         $steps = [];
 
         if ($this->toolAccess->sees(ToolEnum::Health)) {
-            $steps[] = "Call `health`. `application.release` names the release that answered, when the application sets one, and `meta.processStartedAt` tells when its process started: a process started before {$since} still runs the code from before the deploy, so say so and weigh what follows with that in mind. Keep its `warnings` for the summary.";
+            $steps[] = "Call `health`. `application.release` names the release that answered, when the application sets one, and `meta.processStartedAt` tells when its process started: a process started before {$since} still runs the code from before the deploy, so say so and weigh what follows with that in mind. `deploySteps` tells which files of the deploy, such as migrations, have not run: name each one in `pendingNames` as a likely cause of the errors that are new. Keep its `warnings` for the summary.";
         }
 
         if ($this->toolAccess->sees(ToolEnum::Exceptions)) {
