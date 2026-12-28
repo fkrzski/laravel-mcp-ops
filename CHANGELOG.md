@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `health` (`HealthTool`) tells for each step of `mcp-ops.health.deploy_steps` which files its table does not record and warns about them, and `after-deploy` names them as a likely cause of new errors. Migrations are read by default, also with a config published before, and the operations of `laravel-deploy-operations` are in the config to uncomment ([#29](https://github.com/fkrzski/laravel-mcp-ops/issues/29)).
+
 ### Fixed
 
 - `SlowQueryRecorder` writes a string in double quotes as `?` on MySQL and MariaDB, where it took it for a name and logged its value. Under `ANSI_QUOTES` the names in double quotes become `?` too, and the records already written keep their values.
