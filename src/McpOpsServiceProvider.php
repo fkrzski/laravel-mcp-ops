@@ -10,6 +10,7 @@ use Fkrzski\LaravelMcpOps\Console\AboutSection;
 use Fkrzski\LaravelMcpOps\Console\InstallCommand;
 use Fkrzski\LaravelMcpOps\Contracts\Queues\HorizonHeartbeats;
 use Fkrzski\LaravelMcpOps\Enums\Logs\MaskEnum;
+use Fkrzski\LaravelMcpOps\Recorders\ScheduleRunRecorder;
 use Fkrzski\LaravelMcpOps\Recorders\SlowQueryRecorder;
 use Fkrzski\LaravelMcpOps\Services\Health\HealthService;
 use Fkrzski\LaravelMcpOps\Services\Logs\ExceptionGroupService;
@@ -63,16 +64,19 @@ final class McpOpsServiceProvider extends ServiceProvider
             );
         });
 
-        $this->app->when([ExceptionGroupService::class, MonologRecordService::class, Locations::class])
+        $this->app->when([ExceptionGroupService::class, MonologRecordService::class, Locations::class, ScheduleRunRecorder::class])
             ->needs('$basePath')
             ->give(static fn (Application $app): string => $app->basePath());
 
         $this->app->bind(ScheduleConfig::class, static function (Application $app): ScheduleConfig {
             $config = self::config($app);
+            $channel = $config->get('mcp-ops.schedule.channel');
             $source = $config->get('mcp-ops.schedule.source');
 
             // A config published before the schedule tool existed has no source, so the tool stays hidden.
             return new ScheduleConfig(
+                record: $config->boolean('mcp-ops.schedule.record', false),
+                channel: is_string($channel) && $channel !== '' ? $channel : null,
                 source: is_string($source) && $source !== '' ? $source : null,
                 toleranceMinutes: $config->integer('mcp-ops.schedule.tolerance_minutes', 5),
             );
@@ -81,6 +85,10 @@ final class McpOpsServiceProvider extends ServiceProvider
         $this->app->when(ScheduleService::class)
             ->needs('$environment')
             ->give(static fn (Application $app): string => $app->environment());
+
+        $this->app->when(ScheduleRunRecorder::class)
+            ->needs('$path')
+            ->give(static fn (Application $app): string => $app->storagePath('logs/schedule-runs.log'));
 
         $this->app->bind(HealthConfig::class, static function (Application $app): HealthConfig {
             $config = self::config($app);
@@ -164,6 +172,10 @@ final class McpOpsServiceProvider extends ServiceProvider
     {
         if ($this->app->make(SlowQueryConfig::class)->record) {
             $this->app->make(SlowQueryRecorder::class)->listen($this->app->make(Dispatcher::class));
+        }
+
+        if ($this->app->make(ScheduleConfig::class)->record) {
+            $this->app->make(ScheduleRunRecorder::class)->listen($this->app->make(Dispatcher::class));
         }
 
         if ($this->app->runningInConsole()) {

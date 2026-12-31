@@ -54,7 +54,7 @@ function readSchedule(
             new LogSource('cron', LogFormatEnum::Console, $directory.'/cron.log', $daily ? LogRotationEnum::Daily : null, backups: 1),
         ]),
         $limits,
-        new ScheduleConfig($source, $toleranceMinutes),
+        new ScheduleConfig(false, null, $source, $toleranceMinutes),
         $environment,
     )->schedule();
 }

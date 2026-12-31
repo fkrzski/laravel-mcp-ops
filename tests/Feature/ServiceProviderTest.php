@@ -25,6 +25,11 @@ use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
+use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskSkipped;
+use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Queue\Events\JobAttempted;
@@ -81,19 +86,19 @@ it('makes the locations of the exceptions tool relative to the application', fun
 });
 
 it('leaves the schedule tool without a source by default', function (): void {
-    expect(app(ScheduleConfig::class))->toEqual(new ScheduleConfig(source: null, toleranceMinutes: 5));
+    expect(app(ScheduleConfig::class))->toEqual(new ScheduleConfig(record: false, channel: null, source: null, toleranceMinutes: 5));
 });
 
-it('reads the source and the tolerance of the schedule tool from the config', function (): void {
-    config(['mcp-ops.schedule' => ['source' => 'cron', 'tolerance_minutes' => 15]]);
+it('reads the recorder, the source and the tolerance of the schedule tool from the config', function (): void {
+    config(['mcp-ops.schedule' => ['record' => true, 'channel' => 'stack', 'source' => 'cron', 'tolerance_minutes' => 15]]);
 
-    expect(app(ScheduleConfig::class))->toEqual(new ScheduleConfig(source: 'cron', toleranceMinutes: 15));
+    expect(app(ScheduleConfig::class))->toEqual(new ScheduleConfig(record: true, channel: 'stack', source: 'cron', toleranceMinutes: 15));
 });
 
 it('keeps the schedule tool hidden with a config published before it existed', function (): void {
     config(['mcp-ops.schedule' => null]);
 
-    expect(app(ScheduleConfig::class))->toEqual(new ScheduleConfig(source: null, toleranceMinutes: 5));
+    expect(app(ScheduleConfig::class))->toEqual(new ScheduleConfig(record: false, channel: null, source: null, toleranceMinutes: 5));
 });
 
 it('tells the schedule tool the environment of the application', function (): void {
@@ -239,6 +244,46 @@ it('registers no listener while slow queries are not recorded', function (?array
 })->with([
     'turned off' => [['record' => false, 'threshold_ms' => 1000, 'channel' => null]],
     'a config published before it existed' => [null],
+]);
+
+/**
+ * How many listeners each event the run recorder listens to has.
+ *
+ * @return array<class-string, int>
+ */
+function scheduleRunListeners(): array
+{
+    $events = [ScheduledTaskStarting::class, ScheduledTaskFinished::class, ScheduledTaskFailed::class, ScheduledBackgroundTaskFinished::class, ScheduledTaskSkipped::class];
+
+    return array_combine($events, array_map(static fn (string $event): int => count(app('events')->getListeners($event)), $events));
+}
+
+it('writes the runs of the tasks to a file of their own with an empty channel, as env() reads a variable left empty', function (): void {
+    config(['mcp-ops.schedule.channel' => '']);
+
+    expect(app(ScheduleConfig::class)->channel)->toBeNull();
+});
+
+it('listens to the tasks of the scheduler once their runs are recorded', function (): void {
+    $before = scheduleRunListeners();
+    config(['mcp-ops.schedule.record' => true]);
+
+    new McpOpsServiceProvider(app())->boot();
+
+    expect(scheduleRunListeners())->toBe(array_map(static fn (int $listeners): int => $listeners + 1, $before));
+});
+
+it('registers no listener while the runs of the tasks are not recorded', function (?array $schedule): void {
+    $before = scheduleRunListeners();
+    config(['mcp-ops.schedule' => $schedule]);
+
+    new McpOpsServiceProvider(app())->boot();
+
+    expect(scheduleRunListeners())->toBe($before);
+})->with([
+    'turned off' => [['record' => false, 'channel' => null, 'source' => 'cron', 'tolerance_minutes' => 5]],
+    'a config published before the recorder existed' => [['source' => 'cron', 'tolerance_minutes' => 5]],
+    'a config published before the schedule tool existed' => [null],
 ]);
 
 it('applies every built-in mask by default', function (): void {
