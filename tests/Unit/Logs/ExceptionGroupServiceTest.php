@@ -15,6 +15,7 @@ use Fkrzski\LaravelMcpOps\Services\Logs\ExceptionGroupService;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogReaderService;
 use Fkrzski\LaravelMcpOps\Services\Logs\LogRedactionService;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
+use Fkrzski\LaravelMcpOps\Support\Logs\MessageSummary;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use Illuminate\Database\QueryException;
@@ -24,7 +25,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\View\ViewException;
 use Monolog\Level;
 
-mutates(ExceptionGroupService::class);
+mutates(ExceptionGroupService::class, MessageSummary::class);
 
 beforeEach(function (): void {
     $this->logDirectory = logDirectory();
