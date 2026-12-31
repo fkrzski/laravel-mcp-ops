@@ -7,7 +7,7 @@ namespace Fkrzski\LaravelMcpOps\Services\Schedule;
 use Closure;
 use DateTimeZone;
 use Fkrzski\LaravelMcpOps\Dto\Schedule\ScheduledEventDto;
-use Illuminate\Console\Application as Artisan;
+use Fkrzski\LaravelMcpOps\Support\Schedule\TaskName;
 use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\ManagesAttributes;
@@ -106,9 +106,7 @@ final class ScheduleLoaderService
     private function describe(Event $event): ScheduledEventDto
     {
         if ($event instanceof CallbackEvent) {
-            $summary = $event->getSummaryForDisplay();
-
-            return $this->definition($event, description: $summary, command: null, logKey: $summary);
+            return $this->definition($event, description: $event->getSummaryForDisplay(), command: null);
         }
 
         /** @var string $command */
@@ -116,14 +114,10 @@ final class ScheduleLoaderService
 
         $description = is_string($event->description) && $event->description !== '' ? $event->description : null;
 
-        // As ScheduleRunCommand::runEvent() writes it.
-        return $this->definition($event, $description, Event::normalizeCommand($command), trim(str_replace(Artisan::phpBinary(), '', $command)));
+        return $this->definition($event, $description, Event::normalizeCommand($command));
     }
 
-    /**
-     * @param  string  $logKey  As schedule:run writes it, before the console's EnsureRelativePaths mutator.
-     */
-    private function definition(Event $event, ?string $description, ?string $command, string $logKey): ScheduledEventDto
+    private function definition(Event $event, ?string $description, ?string $command): ScheduledEventDto
     {
         /** @var list<string> $environments */
         $environments = $event->environments;
@@ -131,7 +125,7 @@ final class ScheduleLoaderService
         return new ScheduledEventDto(
             description: $description,
             command: $command,
-            logKey: str_replace($this->app->basePath().'/', '', $logKey),
+            logKey: TaskName::of($event, $this->app->basePath()),
             expression: $event->expression,
             timezone: $event->timezone instanceof DateTimeZone ? $event->timezone->getName() : $event->timezone ?? date_default_timezone_get(),
             withoutOverlapping: $event->withoutOverlapping,

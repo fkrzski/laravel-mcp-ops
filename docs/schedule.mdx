@@ -1,11 +1,77 @@
 ---
 title: Scheduled tasks
-description: How schedule lists the tasks of your scheduler and reads from the log of schedule:run whether each one ran on time, failed or was never seen.
+description: An opt-in recorder that logs each run of your scheduled tasks, and the schedule tool that tells whether each one ran on time, failed or was skipped.
 ---
 
 `schedule` lists the tasks of your scheduler, as `schedule:list` does, and tells for each one when it
-last ran. It reads that from the lines `schedule:run` writes for every task it starts, so point it at
-the `console` source that holds them, such as the log a process manager writes for `schedule:work`:
+last ran. It reads that from a log source, which holds either of two things:
+
+| Source | Tells |
+| --- | --- |
+| [The records of the run recorder](#recording-the-runs), in the `monolog` format | Every run with its result and time, those in the background too, every skip with its reason, and the [history](#history) of a period. |
+| [The output of `schedule:run`](#the-output-of-schedulerun), in the `console` format | The last run of each task. |
+
+The tool stays hidden while `schedule.source` is `null`. A name that is neither a `monolog` nor a `console`
+source comes back as an error that names `mcp-ops.schedule.source`.
+
+## Recording the runs
+
+Laravel keeps no trace of a run, and the usual cron line sends the output of `schedule:run` to `/dev/null`.
+The recorder writes each run to a log of its own once you turn it on. Add that log as a source and name it:
+
+```php title="config/mcp-ops.php"
+'sources' => [
+    // ...
+    'schedule-runs' => ['format' => 'monolog', 'path' => storage_path('logs/schedule-runs.log'), 'rotation' => 'daily'],
+],
+
+'schedule' => [
+    'record' => true,
+    'channel' => null,
+    'source' => 'schedule-runs',
+    'tolerance_minutes' => 5,
+],
+```
+
+```text title="storage/logs/schedule-runs-2026-12-30.log"
+[2026-12-30 02:00:00] production.INFO: Scheduled task {"task":"'artisan' orders:export","state":"started"}
+[2026-12-30 02:01:03] production.INFO: Scheduled task {"task":"'artisan' orders:export","state":"done","startedAt":"2026-12-30 02:00:00","ms":63210}
+[2026-12-30 02:05:00] production.INFO: Scheduled task {"task":"Remind of orders","state":"skipped","reason":"condition_not_met"}
+```
+
+| Key | Holds |
+| --- | --- |
+| `task` | The command line of a command, or the description of a callback or a job, as `schedule:run` writes it. The log keeps a secret passed on the command line, and the tools [mask](/laravel-mcp-ops/masking) it. |
+| `state` | `started`, then `done` or `failed`; or `skipped`. A command that ends with another code than 0 failed, as did a callback that threw or returned `false`. |
+| `startedAt`, `ms` | When the run that ended started and how long it took. Both are `null` for a task in the background, whose end another process writes: `schedule` counts them from the newest start before it, to the second. |
+| `reason` | Why a task that was due did not run, see below. |
+
+A run that was killed leaves its `started` record without an end. The reason of a skip is:
+
+- `condition_not_met` when a `when()` or `skip()` of the task said no, or a run before it still held the lock
+  of `withoutOverlapping()`,
+- `overlapping` when another process took that lock at the same moment,
+- `ran_on_another_server` for a task `onOneServer()`,
+- `paused` after `schedule:pause`,
+- `null` before Laravel 13.41, which tells no reason.
+
+### Where records go
+
+Without a `channel`, the records go to `storage/logs/schedule-runs.log`, rotated daily and kept 14 days, and to
+no channel of your app. Name a channel of `config/logging.php` to write there alone, such as one that keeps the
+records longer: a monthly task is `never_seen` once its last run is older than the log. The records are at the
+`info` level, so a channel with a higher `level` drops them without a word.
+
+A record that cannot be written is reported, and the task goes on. A task in the background with a `user()`
+writes its end as that user, who has to be able to write the log too.
+
+A run takes about 250 bytes. A task that runs every minute writes 0.4 MB a day, and one that runs every second
+22 MB a day, or 300 MB in 14 days, of which one call reads the newest six with the default `scan_bytes`.
+
+## The output of schedule:run
+
+Without the recorder, point `schedule.source` at the `console` source that holds what `schedule:run` writes,
+such as the log a process manager writes for `schedule:work`:
 
 ```php title="config/mcp-ops.php"
 'sources' => [
@@ -14,34 +80,60 @@ the `console` source that holds them, such as the log a process manager writes f
 ],
 
 'schedule' => [
+    // ...
     'source' => 'cron',
-    'tolerance_minutes' => 5,
 ],
 ```
 
-The tool stays hidden while `schedule.source` is `null`. A name that is not a `console` source comes back
-as an error that names `mcp-ops.schedule.source`.
-
-## Tasks
-
-Each task comes with its description and command, its cron expression and timezone, its next run and
-whether it runs `withoutOverlapping`, `onOneServer` or in the background, and its last run: when it
-started, `done` or `fail`, and how long it took. Its status is:
-
-- `on_time` when the log holds a run since the task was last due more than `tolerance_minutes` ago,
-- `late` when it does not,
-- `never_seen` when the log holds no run of the task at all.
-
-A command is matched by its command line, and a callback or a job by its description, so give each
-callback a name. The `when()` and `skip()` conditions of a task are never called, as they are code of
-your app, so a task with any is `filtered` and never late, and neither is a task limited to other
-`environments`.
+It tells of a task in the background only that it started, and nothing of a skip, so `lastSkip` and `history`
+are `null`.
 
 When `schedule:work` starts the next `schedule:run` while a task still runs, the end of that task lands
 on a line of its own. It counts for the run whose start and run time add up to where it lies, and an end
 that fits several runs counts only for the one that adds up closest to the line above it.
 
+## Tasks
+
+Each task comes with its description and command, its cron expression and timezone, its next run and
+whether it runs `withoutOverlapping`, `onOneServer` or in the background, and its last run: when it
+started, `done` or `fail`, and how long it took. With the records, `lastSkip` is the newest skip since that
+run started. Its status is:
+
+- `on_time` when the log holds a run since the task was last due more than `tolerance_minutes` ago,
+- `late` when it does not,
+- `never_seen` when the log holds neither a run nor a skip of the task.
+
+The `when()` and `skip()` conditions of a task are never called, as they are code of your app, so a task with
+any is `filtered`. With the output of `schedule:run` it is never late. With the records, a skip makes a task
+`on_time` when a condition of its own was not met or it ran on another server, but not when the scheduler is
+paused or only a lock that was never released can explain it. A task limited to other `environments` is never
+late.
+
+A command is matched by its command line, and a callback or a job by its description, so give each callback a
+name. Tasks with the same one share their runs.
+
 Reading the log stops once every task was found, or after `scan_bytes`: `meta.incomplete` then says so.
+
+## History
+
+With the records, the tool takes `from` and `until` and sums up the runs that started within that period, so a
+task that fails every third night shows:
+
+```json
+{
+  "command": "php artisan orders:export",
+  "lastRun": {"startedAt": "2026-12-30 02:00:00", "result": "done", "duration": "1m 3s"},
+  "lastSkip": null,
+  "status": "on_time",
+  "history": {"runs": 14, "failed": 4, "skipped": 0, "unfinished": 0, "p50Ms": 61800, "maxMs": 93400, "lastFailedAt": "2026-12-29 02:00:58"}
+}
+```
+
+- `unfinished` counts the runs without an end: still going, or killed. A callback that runs out of memory takes
+  the scheduler down with it, so it shows here and not in `failed`.
+- `p50Ms` and `maxMs` are the times of the runs that ended, however they did, by the nearest rank.
+- `lastRun`, `lastSkip` and `status` tell the state right now whatever the period, so the log is read from its
+  end.
 
 ## Loading the tasks
 

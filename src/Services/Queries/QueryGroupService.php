@@ -29,9 +29,6 @@ final readonly class QueryGroupService
 {
     private const string MESSAGE = 'Slow query';
 
-    /** The first JSON object, as the extra of a record can follow its context. */
-    private const string CONTEXT = '~^(?<object>\{(?:[^{}"]++|"(?:[^"\\\\]++|\\\\.)*+"|(?&object))*+\})~';
-
     /** A list of placeholders after in, in SQL whose whitespace is already single spaces. */
     private const string PLACEHOLDER_LIST = '~\b(in\s?)\(\s?\?(?:\s?,\s?\?)+\s?\)~i';
 
@@ -140,20 +137,9 @@ final readonly class QueryGroupService
      */
     private function slowQuery(MonologRecordDto $record): ?array
     {
-        if ($this->monologRecordService->loggedMessage($record) !== self::MESSAGE) {
-            return null;
-        }
+        $context = $this->monologRecordService->recordedContext($record, self::MESSAGE);
 
-        // Laravel's formatter writes the escaped line breaks of a context as they are, so the SQL of a query written over several lines spans as many.
-        $context = str_replace("\n", '\n', Str::after(implode("\n", $record->lines), self::MESSAGE.' '));
-
-        if (preg_match(self::CONTEXT, $context, $match) !== 1) {
-            return null;
-        }
-
-        $context = json_decode($match['object'], true);
-
-        if (! is_array($context) || ! is_string($sql = $context['sql'] ?? null) || ! is_int($ms = $context['ms'] ?? null) && ! is_float($ms)) {
+        if ($context === null || ! is_string($sql = $context['sql'] ?? null) || ! is_int($ms = $context['ms'] ?? null) && ! is_float($ms)) {
             return null;
         }
 

@@ -84,17 +84,27 @@ return [
     |--------------------------------------------------------------------------
     |
     | The schedule tool lists the tasks of your scheduler and reads when each
-    | one last ran from the lines schedule:run writes for it.
+    | one last ran from a log source above. The recorder writes that log: a
+    | "Scheduled task" record as each run starts, ends or is skipped. It and
+    | the one of slow queries are the parts of the package that write, and
+    | only once turned on.
     |
-    | - source: the console source above that holds the output of
-    |   schedule:run, such as the log a process manager writes for
-    |   schedule:work. Null hides the tool.
+    | - record: turns the recorder on. Off, it listens to no task.
+    | - channel: null writes storage/logs/schedule-runs.log, rotated daily and
+    |   kept 14 days, and no channel of config/logging.php. A channel named
+    |   here gets the records instead, if it takes the info level.
+    | - source: the monolog source that holds the records, such as one at
+    |   storage/logs/schedule-runs.log with the daily rotation, or a console
+    |   source that holds the output of schedule:run, which tells the last
+    |   run alone. Null hides the tool.
     | - tolerance_minutes: how long after its due time a run may start
     |   before the task counts as late.
     |
     */
 
     'schedule' => [
+        'record' => false,
+        'channel' => null,
         'source' => null,
         'tolerance_minutes' => 5,
     ],
@@ -175,10 +185,10 @@ return [
     | Slow queries
     |--------------------------------------------------------------------------
     |
-    | The one part of the package that writes, and only once turned on: it
-    | logs each query slower than the threshold as a "Slow query" warning,
-    | with its SQL but never the values in it, where in the application it
-    | ran and what ran it.
+    | This recorder logs each query slower than the threshold as a "Slow
+    | query" warning, with its SQL but never the values in it, where in the
+    | application it ran and what ran it. It and the one of the schedule are
+    | the parts of the package that write, and only once turned on.
     |
     | - record: turns it on. Off, it listens to no query.
     | - threshold_ms: a query that takes longer than this is logged.

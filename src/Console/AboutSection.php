@@ -41,6 +41,7 @@ final readonly class AboutSection
             'Ability' => $this->ability(...),
             'Log sources' => $this->logSources(...),
             'Schedule source' => $this->scheduleSource(...),
+            'Schedule runs' => $this->scheduleRuns(...),
             'Deploy steps' => $this->deploySteps(...),
             'Masks' => $this->masks(...),
             'Slow queries' => $this->slowQueries(...),
@@ -75,6 +76,11 @@ final readonly class AboutSection
         return $this->scheduleConfig->source ?? 'none';
     }
 
+    private function scheduleRuns(): string
+    {
+        return $this->scheduleConfig->record ? 'to '.$this->recordsTo($this->scheduleConfig->channel, 'schedule-runs.log') : 'off';
+    }
+
     private function deploySteps(): string
     {
         $names = array_map(static fn (DeployStep $step): string => $step->name, $this->healthConfig->deploySteps);
@@ -88,9 +94,12 @@ final readonly class AboutSection
             return 'off';
         }
 
-        $channel = $this->slowQueryConfig->channel;
+        return sprintf('over %d ms, to %s', $this->slowQueryConfig->thresholdMs, $this->recordsTo($this->slowQueryConfig->channel, 'slow-queries.log'));
+    }
 
-        return sprintf('over %d ms, to %s', $this->slowQueryConfig->thresholdMs, $channel === null ? 'slow-queries.log' : 'the '.$channel.' channel');
+    private function recordsTo(?string $channel, string $file): string
+    {
+        return $channel === null ? $file : 'the '.$channel.' channel';
     }
 
     private function masks(): string

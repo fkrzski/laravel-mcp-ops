@@ -32,10 +32,9 @@ enum ToolEnum: string
     public function formats(): array
     {
         return match ($this) {
-            self::LogEntries => [LogFormatEnum::Monolog, LogFormatEnum::Console],
+            self::LogEntries, self::Schedule => [LogFormatEnum::Monolog, LogFormatEnum::Console],
             self::Exceptions, self::SlowQueries => [LogFormatEnum::Monolog],
             self::Requests => [LogFormatEnum::Caddy, LogFormatEnum::Combined],
-            self::Schedule => [LogFormatEnum::Console],
             self::Health, self::Queues => [],
         };
     }

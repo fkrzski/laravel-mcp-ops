@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ScheduleRunRecorder` logs each run of a scheduled task as `info` records `Scheduled task` with its state, start and time, and each skip with its reason, to `storage/logs/schedule-runs.log` or to the `channel` named. It stays off until `mcp-ops.schedule.record` turns it on, and `php artisan about` shows where it writes ([#34](https://github.com/fkrzski/laravel-mcp-ops/issues/34)).
+- `schedule` (`ScheduleTool`) reads those records when `mcp-ops.schedule.source` names a `monolog` source: `lastSkip` tells when and why a task was skipped, and `from` and `until` sum up its runs in `history`. A task with a `when()` or `skip()` can then be `late` too ([#34](https://github.com/fkrzski/laravel-mcp-ops/issues/34)).
+
+### Changed
+
+- `schedule` answers `lastSkip`, `history`, `meta.from` and `meta.until` with `null` while its source holds the output of `schedule:run` ([#34](https://github.com/fkrzski/laravel-mcp-ops/issues/34)).
+- **BC break.** `ScheduleConfig`, `ScheduleService`, `ScheduleTool`, `SlowQueryRecorder`, `ScheduledTaskDto` and `ScheduleMetaDto` take other constructor arguments. Code that builds one itself rather than through the container must pass them ([#34](https://github.com/fkrzski/laravel-mcp-ops/issues/34)).
+
 ## [0.4.0] - 2026-12-30
 
 ### Added

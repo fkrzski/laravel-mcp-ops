@@ -64,8 +64,12 @@ An event of the scheduler of the application.
 _Avoid_: job, cron
 
 **Run**:
-One start of a task as `schedule:run` logged it, with its result and duration once it ended.
+One start of a task as the recorder or `schedule:run` logged it, with its result and duration once it ended; one that was killed never ends.
 _Avoid_: execution
+
+**Skip**:
+A time a task was due and did not run, as the recorder logs it with its reason: a condition not met, a lock another run holds, a run on another server or a paused scheduler. No console log source holds one.
+_Avoid_: missed run
 
 **Split end**:
 The end of a run that `schedule:work` wrote on a line of its own, because the next `schedule:run` had already ended the line of its start.

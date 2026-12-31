@@ -4,8 +4,8 @@ description: An opt-in recorder that logs each query slower than a threshold wit
 ---
 
 Laravel logs no query, however slow. The recorder logs each one slower than `threshold_ms`, on any
-connection, as one `monolog` record. It is the one part of the package that writes, and only once you turn
-it on under [`slow_queries`](/laravel-mcp-ops/configuration#slow-queries).
+connection, as one `monolog` record. It writes only once you turn it on under
+[`slow_queries`](/laravel-mcp-ops/configuration#slow-queries).
 
 The threshold applies to each query on its own, not to the total of a request or job as
 `DB::whenQueryingForLongerThan()` adds them up, so the record names the query that was slow.
