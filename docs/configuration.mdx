@@ -126,6 +126,27 @@ directory of PHP. Reading one needs the `zlib` extension.
 file, such as the operations of `laravel-deploy-operations`, or migrations in other directories, set
 [`health.deploy_steps`](/laravel-mcp-ops/health#deploy-steps).
 
+## Schedule
+
+[`schedule`](/laravel-mcp-ops/schedule) reads the runs of your tasks from a source, which the
+[recorder of runs](/laravel-mcp-ops/schedule#recording-the-runs) writes once you turn it on:
+
+```php title="config/mcp-ops.php"
+'schedule' => [
+    'record' => true,
+    'channel' => null,
+    'source' => 'schedule-runs',
+    'tolerance_minutes' => 5,
+],
+```
+
+| Key | Meaning |
+| --- | --- |
+| `record` | Turns the recorder on. Off, the default, the package listens to no task. |
+| `channel` | `null` writes `storage/logs/schedule-runs.log`, rotated daily and kept 14 days, and no channel of `config/logging.php`. The name of a channel of `config/logging.php` writes there instead. |
+| `source` | The `monolog` source that holds the records, whether `record` is on or not, or a `console` source that holds [the output of `schedule:run`](/laravel-mcp-ops/schedule#the-output-of-schedulerun). `null`, the default, hides the tool. |
+| `tolerance_minutes` | How long after its due time a run may start before the task is `late`. |
+
 ## Slow queries
 
 The [recorder of slow queries](/laravel-mcp-ops/slow-queries) is off until you turn it on:

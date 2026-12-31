@@ -16,14 +16,14 @@ It powers the production diagnostics of [Dead by Stats](https://deadbystats.eu).
 
 - `log-entries` pages through your log files, newest entries first, with stack traces cut to your own frames.
 - `exceptions` groups the errors in them the way an error tracker does, per day and per hour.
-- `schedule` tells which scheduled tasks ran, failed or went missing.
+- `schedule` tells which scheduled tasks ran, failed, were skipped or went missing, and how often over a period.
 - `health` tells whether the app, its disk, cache stores, OPcache and queues are in order and the migrations of the last deploy ran, and warns about what is not.
 - `queues` reads the state of Horizon, its failed jobs and its metrics, never their arguments.
 - `requests` groups the access log of Caddy or FrankenPHP by route, with statuses, p50, p95 and slowest times.
 - `slow-queries` groups the slow queries the recorder logged by their SQL, with their total, p50, p95 and slowest times and where they ran.
 - `triage` and `after-deploy` prompts walk an agent through the tools in order.
 - Every tool only reads, sizes its answers to limits you set, and can be limited to a Gate ability.
-- An opt-in recorder logs each slow query with its SQL but none of its values, where it ran and what ran it. It is the one part of the package that writes, and only once you turn it on.
+- Two opt-in recorders log each run of a scheduled task, and each slow query with its SQL but none of its values, where it ran and what ran it. They are the parts of the package that write, and only once you turn them on.
 
 ## Requirements
 
@@ -60,7 +60,7 @@ Full documentation lives at **[docs.fkrzski.dev/laravel-mcp-ops](https://docs.fk
 
 - [Configuration](https://docs.fkrzski.dev/laravel-mcp-ops/configuration) — serving the tools, the Gate ability, turning tools off, log sources and limits.
 - [Logs and errors](https://docs.fkrzski.dev/laravel-mcp-ops/logs) — how `log-entries` pages through a log and how `exceptions` groups its errors.
-- [Scheduled tasks](https://docs.fkrzski.dev/laravel-mcp-ops/schedule) — how `schedule` reads the runs of each task from the log of `schedule:run`.
+- [Scheduled tasks](https://docs.fkrzski.dev/laravel-mcp-ops/schedule) — the recorder of scheduled runs, and how `schedule` tells late, failed and skipped tasks.
 - [Health](https://docs.fkrzski.dev/laravel-mcp-ops/health) — what `health` reads and the warnings it raises.
 - [Queues](https://docs.fkrzski.dev/laravel-mcp-ops/queues) — the views of `queues` over Horizon.
 - [Requests](https://docs.fkrzski.dev/laravel-mcp-ops/requests) — how `requests` groups an access log by route.

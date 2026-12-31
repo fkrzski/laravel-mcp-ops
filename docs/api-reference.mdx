@@ -80,7 +80,14 @@ Groups a `caddy` or `combined` source by route — see [Requests](/laravel-mcp-o
 
 ### schedule
 
-Takes no arguments — see [Scheduled tasks](/laravel-mcp-ops/schedule).
+Lists the tasks of the scheduler with their last run in `schedule.source` — see
+[Scheduled tasks](/laravel-mcp-ops/schedule). It takes a period only while that source is in the `monolog`
+format, and returns no `history` without one.
+
+| Argument | Type | Default |
+| --- | --- | --- |
+| `from` | `Y-m-d` | `until` |
+| `until` | `Y-m-d` | today, once `from` is set |
 
 ### slow-queries
 
@@ -144,15 +151,16 @@ Publishes `config/mcp-ops.php`, and leaves one you already have untouched.
   Mcp Ops ....................................................................................
   Ability ............................................................................... none
   Deploy steps .................................................................... migrations
-  Log sources ......................... laravel (monolog, daily), horizon (console, 5 backups)
+  Log sources ....................... laravel (monolog, daily), schedule-runs (monolog, daily)
   Masks ........ secrets, emails, ip_addresses, user_ids, sql_values, call_arguments, 1 custom
-  Schedule source ....................................................................... none
+  Schedule runs ......................................................... to schedule-runs.log
+  Schedule source .............................................................. schedule-runs
   Slow queries ............................................. over 1000 ms, to slow-queries.log
   Tools ...... log-entries, exceptions, schedule, health, queues (off), requests, slow-queries
 ```
 
 `none` stands for an ability, a schedule source, deploy steps or masks that are not set, `(off)` for a tool
-switched off under `tools`, and `off` for slow queries that are not recorded.
+switched off under `tools`, and `off` for runs of tasks or slow queries that are not recorded.
 
 ## Errors
 
@@ -170,7 +178,7 @@ A tool returns these as an error the agent reads, and goes on answering the next
 | `The cursor is not a nextCursor of this tool. Start again without it.` | A malformed `cursor`. |
 | `The cursor points at a file outside this source and these days, or one rotated away since. Start again without it.` | The file of the cursor is gone or outside the request. |
 | `The file the cursor points at is shorter than when the cursor was made. Start again without it.` | The file was truncated. |
-| `mcp-ops.schedule.source must name a source of mcp-ops.sources in the console format, which holds the output of schedule:run.` | `schedule.source` names no `console` source. |
+| `mcp-ops.schedule.source must name a source of mcp-ops.sources in the monolog format, which holds the records of the run recorder, or in the console format, which holds the output of schedule:run.` | `schedule.source` names no `monolog` or `console` source. |
 | `mcp-ops.slow_queries.source must name a source of mcp-ops.sources in the monolog format, which holds the records of the slow query recorder.` | `slow_queries.source` names no `monolog` source. |
 | `Horizon could not be read from Redis: {class}. The message is left out, as it can name the hosts and credentials of the config.` | Horizon's Redis does not answer. |
 
