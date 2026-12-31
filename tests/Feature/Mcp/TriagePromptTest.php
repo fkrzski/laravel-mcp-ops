@@ -36,10 +36,23 @@ it('leaves out the tools the user does not see and numbers the rest', function (
 })->with([
     'health' => ['health', '1. Call `exceptions`'],
     'exceptions' => ['exceptions', '2. Read the errors of 2026-11-04 and 2026-11-05 with `log-entries`, `from` 2026-11-04, `until` 2026-11-05 and `level` `error`.'],
-    'log-entries' => ['log-entries', '3. Call `queues`'],
-    'queues' => ['queues', '4. Call `schedule`'],
-    'schedule' => ['schedule', '4. Call `queues`'],
+    'log-entries' => ['log-entries', '3. Call `failed-jobs`'],
+    'failed-jobs' => ['failed-jobs', '4. Call `queues` with `view` `failed` and look for the jobs that failed on 2026-11-04 or 2026-11-05.'],
+    'queues' => ['queues', '4. Call `failed-jobs`'],
+    'schedule' => ['schedule', '4. Call `failed-jobs`'],
 ]);
+
+it('reads the failed jobs of Laravel rather than those of Horizon', function (): void {
+    OpsServer::prompt(TriagePrompt::class)
+        ->assertSee('4. Call `failed-jobs` with `from` 2026-11-04 and `until` 2026-11-05.')
+        ->assertDontSee('`queues`');
+});
+
+it('reads no failed jobs without a tool for them', function (): void {
+    config(['mcp-ops.tools.failed-jobs' => false, 'mcp-ops.tools.queues' => false]);
+
+    OpsServer::prompt(TriagePrompt::class)->assertSee('4. Call `schedule`');
+});
 
 it('is offered while the user sees health or exceptions', function (bool $health, bool $exceptions, bool $offered): void {
     config(['mcp-ops.tools.health' => $health, 'mcp-ops.tools.exceptions' => $exceptions]);
