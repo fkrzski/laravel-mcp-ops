@@ -206,6 +206,24 @@ function slowQueryLogRecord(string $time, array $context = [], array $without = 
 }
 
 /**
+ * A record of the run recorder as Laravel's formatter writes it.
+ *
+ * @param  array<string, mixed>  $context  Next to the task and the state.
+ */
+function scheduleRunRecord(string $time, string $task, string $state, array $context = [], string $message = 'Scheduled task'): string
+{
+    return new LineFormatter(null, 'Y-m-d H:i:s', true, true, true)->format(new LogRecord(CarbonImmutable::parse($time), 'production', Level::Info, $message, ['task' => $task, 'state' => $state, ...$context]));
+}
+
+/**
+ * Both records of a run, its end written once these milliseconds passed.
+ */
+function recordedRun(string $startedAt, string $task, int $ms = 1_000, string $state = 'done'): string
+{
+    return scheduleRunRecord($startedAt, $task, 'started').scheduleRunRecord(CarbonImmutable::parse($startedAt)->addMilliseconds($ms)->format('Y-m-d H:i:s'), $task, $state, ['startedAt' => $startedAt, 'ms' => $ms]);
+}
+
+/**
  * A handled request as Caddy's access logger writes it through FrankenPHP, with the address, the headers and the query string none of the tools may return.
  *
  * @param  array<string, mixed>  $changes  Fields to set by their dot path, or to leave out with null.

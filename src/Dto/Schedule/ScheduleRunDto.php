@@ -10,7 +10,7 @@ final readonly class ScheduleRunDto
 {
     /**
      * @param  string  $startedAt  Y-m-d H:i:s as the log writes it.
-     * @param  RunResultEnum|null  $result  Null while the run is still going, or when its line was cut before the result.
+     * @param  RunResultEnum|null  $result  Null while the run is still going, or when the log holds no end of it.
      * @param  string|null  $duration  As schedule:run writes it, e.g. 638.44ms or 1m 3s; null along with the result.
      */
     public function __construct(
