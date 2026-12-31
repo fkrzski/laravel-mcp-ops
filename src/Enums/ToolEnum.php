@@ -9,6 +9,7 @@ use Fkrzski\LaravelMcpOps\Mcp\Tools\Health\HealthTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Logs\ExceptionsTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Logs\LogEntriesTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Queries\SlowQueriesTool;
+use Fkrzski\LaravelMcpOps\Mcp\Tools\Queues\FailedJobsTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Queues\QueuesTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Requests\RequestsTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Schedule\ScheduleTool;
@@ -23,6 +24,7 @@ enum ToolEnum: string
     case Queues = 'queues';
     case Requests = 'requests';
     case SlowQueries = 'slow-queries';
+    case FailedJobs = 'failed-jobs';
 
     /**
      * The formats of the log sources the tool reads. log-entries leaves caddy and combined out: their lines hold the address, the headers and the query string of a request, so requests only counts them.
@@ -35,7 +37,7 @@ enum ToolEnum: string
             self::LogEntries, self::Schedule => [LogFormatEnum::Monolog, LogFormatEnum::Console],
             self::Exceptions, self::SlowQueries => [LogFormatEnum::Monolog],
             self::Requests => [LogFormatEnum::Caddy, LogFormatEnum::Combined],
-            self::Health, self::Queues => [],
+            self::Health, self::Queues, self::FailedJobs => [],
         };
     }
 
@@ -52,6 +54,7 @@ enum ToolEnum: string
             self::Queues => QueuesTool::class,
             self::Requests => RequestsTool::class,
             self::SlowQueries => SlowQueriesTool::class,
+            self::FailedJobs => FailedJobsTool::class,
         };
     }
 }
