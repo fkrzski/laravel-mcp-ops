@@ -17,6 +17,7 @@ use Fkrzski\LaravelMcpOps\Support\Health\HealthConfig;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
 use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
+use Fkrzski\LaravelMcpOps\Support\Queues\FailedJobConfig;
 use Fkrzski\LaravelMcpOps\Support\Queues\RedisHorizonHeartbeats;
 use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
 use Fkrzski\LaravelMcpOps\ValueObjects\Health\DeployStep;
@@ -329,4 +330,10 @@ it('publishes the config file', function (): void {
     }
 
     expect($published)->toBe([(string) realpath(__DIR__.'/../../config/mcp-ops.php') => config_path('mcp-ops.php')]);
+});
+
+it('hides the failed jobs of an application without queue.failed', function (): void {
+    config(['queue' => ['default' => 'sync']]);
+
+    expect(app(FailedJobConfig::class))->toEqual(new FailedJobConfig(driver: null, connection: null, table: ''));
 });

@@ -22,6 +22,7 @@ use Fkrzski\LaravelMcpOps\Support\Locations;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
 use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
+use Fkrzski\LaravelMcpOps\Support\Queues\FailedJobConfig;
 use Fkrzski\LaravelMcpOps\Support\Queues\RedisHorizonHeartbeats;
 use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
 use Fkrzski\LaravelMcpOps\ValueObjects\Health\DeployStep;
@@ -132,6 +133,8 @@ final class McpOpsServiceProvider extends ServiceProvider
         if (class_exists(Horizon::class)) {
             $this->app->bind(HorizonHeartbeats::class, RedisHorizonHeartbeats::class);
         }
+
+        $this->app->bind(FailedJobConfig::class, static fn (Application $app): FailedJobConfig => FailedJobConfig::fromConfig(self::config($app)->array('queue.failed', [])));
 
         $this->app->bind(SlowQueryConfig::class, static function (Application $app): SlowQueryConfig {
             $config = self::config($app);
