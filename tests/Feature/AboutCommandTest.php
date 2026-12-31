@@ -41,6 +41,7 @@ it('shows the default config', function (): void {
         'ability' => 'none',
         'log_sources' => 'laravel (monolog, 0 backups)',
         'schedule_source' => 'none',
+        'schedule_runs' => 'off',
         'deploy_steps' => 'migrations',
         'masks' => 'secrets, emails, ip_addresses, user_ids, sql_values, call_arguments',
         'slow_queries' => 'off',
@@ -67,6 +68,7 @@ it('shows the ability, the sources and the masks configured', function (): void 
         'ability' => 'read-logs',
         'log_sources' => 'laravel (monolog, daily), horizon (console, 5 backups), server (caddy, 5 backups), edge (caddy, caddy)',
         'schedule_source' => 'horizon',
+        'schedule_runs' => 'off',
         'deploy_steps' => 'migrations, operations',
         'masks' => 'secrets, 1 custom',
         'slow_queries' => 'off',
@@ -102,3 +104,12 @@ it('names the channel slow queries are recorded to', function (): void {
 
     expect(mcpOpsAboutSection()['slow_queries'])->toBe('over 250 ms, to the stack channel');
 });
+
+it('shows where the runs of the tasks are recorded once they are', function (?string $channel, string $shown): void {
+    config(['mcp-ops.schedule' => ['record' => true, 'channel' => $channel]]);
+
+    expect(mcpOpsAboutSection()['schedule_runs'])->toBe($shown);
+})->with([
+    'a file of their own' => [null, 'to schedule-runs.log'],
+    'a channel' => ['stack', 'to the stack channel'],
+]);
