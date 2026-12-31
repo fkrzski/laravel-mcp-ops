@@ -103,6 +103,20 @@ function recordDeployFiles(string $table, string $column, array $names, ?string 
     DB::connection($connection)->table($table)->insert(array_map(static fn (string $name): array => [$column => $name, 'batch' => 1], $names));
 }
 
+/**
+ * An exception as PHP prints it into the store of failed jobs.
+ *
+ * @param  string  $thrownAt  file:line
+ * @param  list<string>  $frames
+ * @param  string|null  $cause  Of printedException(), which PHP prints first.
+ */
+function printedException(string $class = 'RuntimeException', string $message = 'Orders timed out', string $thrownAt = '/app/app/Services/OrderClient.php:41', array $frames = [], ?string $cause = null): string
+{
+    $trace = array_map(static fn (int $index, string $frame): string => "#{$index} {$frame}\n", array_keys($frames), $frames);
+
+    return ($cause === null ? '' : $cause."\n\nNext ").$class.($message === '' ? '' : ': '.$message)." in {$thrownAt}\nStack trace:\n".implode('', $trace).'#'.count($frames).' {main}';
+}
+
 function logLimits(?int $pageCharacters = null, ?int $scanBytes = null, ?int $entryCharacters = null, ?int $lineCharacters = null, ?int $frameCharacters = null): LogLimits
 {
     $limits = app(LogLimits::class);

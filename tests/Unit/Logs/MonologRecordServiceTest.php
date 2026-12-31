@@ -237,6 +237,49 @@ it('cuts an exception as PHP writes it short and masks it as the text of a recor
     ]));
 });
 
+it('reads an exception as PHP prints it', function (): void {
+    $exception = monologRecordService(basePath: dirname(__DIR__, 3))->printedException((string) new RuntimeException("Sync failed in 3 steps:\nthe API said no", 0, new LogicException('No route')));
+
+    expect($exception)->class->toBe('RuntimeException')
+        ->message->toBe("Sync failed in 3 steps:\nthe API said no")
+        ->location->toStartWith('tests/Unit/Logs/MonologRecordServiceTest.php:')
+        ->causes->toBeEmpty();
+});
+
+it('reads the parts of a printed exception', function (string $printed, string $class, string $message, string $thrownAt, array $frames, ?string $location): void {
+    expect(monologRecordService()->printedException($printed))
+        ->class->toBe($class)
+        ->message->toBe($message)
+        ->thrownAt->toBe($thrownAt)
+        ->frames->toBe($frames)
+        ->location->toBe($location);
+})->with([
+    'thrown in the application' => [printedException(), 'RuntimeException', 'Orders timed out', '/app/app/Services/OrderClient.php:41', [], 'app/Services/OrderClient.php:41'],
+    'thrown in vendor' => [
+        printedException(thrownAt: '/app/vendor/guzzle/Promise.php:7', frames: ['/app/vendor/guzzle/Promise.php(3): wait()', '[internal function]: run()', '/app/app/Jobs/SyncOrders.php(12): handle()']),
+        'RuntimeException', 'Orders timed out', '/app/vendor/guzzle/Promise.php:7', ['/app/vendor/guzzle/Promise.php:3', '/app/app/Jobs/SyncOrders.php:12'], 'app/Jobs/SyncOrders.php:12',
+    ],
+    'without a message' => [printedException(message: ''), 'RuntimeException', '', '/app/app/Services/OrderClient.php:41', [], 'app/Services/OrderClient.php:41'],
+    'with causes' => [
+        printedException('App\OrderException', 'Sync failed', '/app/app/Jobs/SyncOrders.php:20', cause: printedException('LogicException', 'Second', cause: printedException('PDOException', 'First', frames: ['/app/app/First.php(1): query()']))),
+        'App\OrderException', 'Sync failed', '/app/app/Jobs/SyncOrders.php:20', [], 'app/Jobs/SyncOrders.php:20',
+    ],
+    'without a trace' => ['RuntimeException: Failed in /app/app/Foo.php:3', 'RuntimeException', 'Failed', '/app/app/Foo.php:3', [], 'app/Foo.php:3'],
+    'around another printed one' => [
+        printedException(message: 'Sync failed: '.printedException('LogicException', 'No route', '/app/app/Bar.php:1', ['/app/app/Bar.php(2): bar()'])),
+        'RuntimeException', "Sync failed: LogicException: No route in /app/app/Bar.php:1\nStack trace:\n#0 /app/app/Bar.php(2): bar()\n#1 {main}", '/app/app/Services/OrderClient.php:41', [], 'app/Services/OrderClient.php:41',
+    ],
+]);
+
+it('reads no exception from any other text', function (string $text): void {
+    expect(monologRecordService()->printedException($text))->toBeNull();
+})->with([
+    'a sentence' => 'The order was lost',
+    'an empty one' => '',
+    'one cut short in its message' => 'RuntimeException: Orders timed',
+    'a line after the place it was thrown' => "RuntimeException: Failed in /app/app/Foo.php:3\n",
+]);
+
 it('names the limits it cuts at', function (): void {
     expect(monologRecordService(logLimits(entryCharacters: 4_321, lineCharacters: 1_234, frameCharacters: 99))->shorteningNote())
         ->toBe('A line is cut at 1,234 characters, a stack frame at 99 and an entry at 4,321.');
