@@ -23,6 +23,9 @@ final readonly class MonologRecordService
     /** A frame names the file and line of its call, unless PHP made the call itself. */
     private const string FRAME = '~^#(?<index>\d+) (?<frame>(?:(?<file>.+?)\((?<line>\d+)\): )?.*)$~';
 
+    /** The first JSON object, as the extra of a record can follow its context. */
+    private const string CONTEXT = '~^(?<object>\{(?:[^{}"]++|"(?:[^"\\\\]++|\\\\.)*+"|(?&object))*+\})~';
+
     /**
      * @param  string  $basePath  The application's directory, which locations are relative to.
      */
@@ -35,6 +38,29 @@ final readonly class MonologRecordService
     public function loggedMessage(MonologRecordDto $record): string
     {
         return Str::of(implode("\n", $record->lines))->replaceMatches(MonologFormat::HEADER, '')->before(' {"')->value();
+    }
+
+    /**
+     * The context of a record a recorder wrote with this message; null for any other record.
+     *
+     * @return array<array-key, mixed>|null
+     */
+    public function recordedContext(MonologRecordDto $record, string $message): ?array
+    {
+        if ($this->loggedMessage($record) !== $message) {
+            return null;
+        }
+
+        // Laravel's formatter writes the escaped line breaks of a context as they are, so the SQL of a query written over several lines spans as many.
+        $context = str_replace("\n", '\n', Str::after(implode("\n", $record->lines), $message.' '));
+
+        if (preg_match(self::CONTEXT, $context, $match) !== 1) {
+            return null;
+        }
+
+        $context = json_decode($match['object'], true);
+
+        return is_array($context) ? $context : null;
     }
 
     public function exception(MonologRecordDto $record): ?MonologExceptionDto

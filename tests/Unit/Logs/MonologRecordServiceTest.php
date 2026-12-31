@@ -26,6 +26,30 @@ describe('loggedMessage', function (): void {
     });
 });
 
+describe('recordedContext', function (): void {
+    it('reads the context of a record with the message, without the extra data after it', function (): void {
+        $record = writtenMonologRecord('[2026-11-05 10:00:00] production.INFO: Scheduled task {"task":"\'artisan\' orders:export","tags":{"a":"{\"}"},"ms":12} {"request":"abc"} ');
+
+        expect(monologRecordService()->recordedContext($record, 'Scheduled task'))->toBe(['task' => "'artisan' orders:export", 'tags' => ['a' => '{"}'], 'ms' => 12]);
+    });
+
+    it('reads a line break the formatter wrote as it is', function (): void {
+        $record = writtenMonologRecord("[2026-11-05 10:00:00] production.INFO: Scheduled task {\"task\":\"Export\nthe orders\"} ");
+
+        expect(monologRecordService()->recordedContext($record, 'Scheduled task'))->toBe(['task' => "Export\nthe orders"]);
+    });
+
+    it('reads none of a record with another message, without a context or with a broken one', function (string $written): void {
+        expect(monologRecordService()->recordedContext(writtenMonologRecord('[2026-11-05 10:00:00] production.INFO: '.$written), 'Scheduled task'))->toBeNull();
+    })->with([
+        'another message' => ['Slow query {"task":"Export the orders"} '],
+        'a message that goes on' => ['Scheduled task failed {"task":"Export the orders"} '],
+        'no context' => ['Scheduled task '],
+        'a context cut short' => ['Scheduled task {"task":"Export'],
+        'no JSON' => ['Scheduled task {"task" "Export the orders"} '],
+    ]);
+});
+
 describe('exception', function (): void {
     it('takes the exception apart into its class, message, places and causes', function (): void {
         $record = writtenMonologRecord(exceptionLogRecord('2026-11-05 10:00:00', 'Fkrzski\\SteamApiSdk\\Exceptions\\SteamConnectionException', 'GetOwnedGames: Connection timed out', '/app/vendor/fkrzski/php-steam-api-sdk/src/Exceptions/SteamConnectionException.php:19', [
