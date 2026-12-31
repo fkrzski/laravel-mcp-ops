@@ -6,6 +6,7 @@ use Fkrzski\LaravelMcpOps\McpOpsServiceProvider;
 use Fkrzski\LaravelMcpOps\Recorders\QueryOrigins;
 use Fkrzski\LaravelMcpOps\Recorders\SlowQueryRecorder;
 use Fkrzski\LaravelMcpOps\Support\Locations;
+use Fkrzski\LaravelMcpOps\Support\Logs\RecordLogger;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Http\Request;
@@ -31,7 +32,7 @@ use Tests\Fixtures\QueryingLogHandler;
 use Tests\Fixtures\SlowQueryCommand;
 use Tests\Fixtures\SlowQueryJob;
 
-mutates(SlowQueryRecorder::class, QueryOrigins::class);
+mutates(SlowQueryRecorder::class, QueryOrigins::class, RecordLogger::class);
 
 beforeEach(function (): void {
     $this->logDirectory = logDirectory();

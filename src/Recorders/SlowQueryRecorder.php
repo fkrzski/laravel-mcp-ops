@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace Fkrzski\LaravelMcpOps\Recorders;
 
 use Fkrzski\LaravelMcpOps\Support\Locations;
+use Fkrzski\LaravelMcpOps\Support\Logs\RecordLogger;
 use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
 use Fkrzski\LaravelMcpOps\Support\Queries\SqlValues;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Events\QueryExecuted;
-use Illuminate\Log\Logger;
-use Illuminate\Log\LogManager;
-use Psr\Log\LoggerInterface;
 use Throwable;
 
 final class SlowQueryRecorder
@@ -25,7 +23,7 @@ final class SlowQueryRecorder
     public function __construct(
         private readonly SlowQueryConfig $config,
         private readonly QueryOrigins $origins,
-        private readonly LogManager $logManager,
+        private readonly RecordLogger $recordLogger,
         private readonly Locations $locations,
         private readonly ExceptionHandler $exceptionHandler,
         private readonly string $path,
@@ -47,7 +45,7 @@ final class SlowQueryRecorder
         $this->writing = true;
 
         try {
-            $this->logger()->warning('Slow query', [
+            $this->recordLogger->to($this->config->channel, $this->path)->warning('Slow query', [
                 'ms' => round($event->time, 2),
                 'connection' => $event->connectionName,
                 'sql' => SqlValues::hide($event),
@@ -73,16 +71,5 @@ final class SlowQueryRecorder
         }
 
         return $this->locations->first($places);
-    }
-
-    private function logger(): LoggerInterface
-    {
-        /** @var Logger $logger */
-        $logger = $this->config->channel === null
-            ? $this->logManager->build(['driver' => 'daily', 'path' => $this->path, 'days' => 14])
-            : $this->logManager->channel($this->config->channel);
-
-        // Monolog itself, as a MessageLogged listener, such as the breadcrumbs of an error tracker, would send the query out.
-        return $logger->getLogger();
     }
 }
