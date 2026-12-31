@@ -101,6 +101,10 @@ _Avoid_: missing file, failed file
 **Heartbeat**:
 The time a Horizon master supervisor last reported itself alive.
 
+**Failed job group**:
+The jobs of one name in the store of Laravel that failed with the same exception class at the same first place in the application.
+_Avoid_: failure, issue
+
 ## Slow queries
 
 **Slow query**:

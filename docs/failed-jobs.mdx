@@ -1,0 +1,74 @@
+---
+title: Failed jobs
+description: How failed-jobs groups the jobs in Laravel's own store of failed jobs by job, exception and place, with or without Horizon, never with their arguments.
+---
+
+Every queue worker of Laravel, those of Horizon included, writes a job it gives up on to the store set in
+`queue.failed`, by default the `failed_jobs` table. `failed-jobs` groups the jobs in it over a period, the way
+[`exceptions`](/laravel-mcp-ops/logs#exceptions) groups the errors in a log, so a job that failed 400 times is
+one group instead of 400 entries.
+
+It needs no Horizon. With Horizon, it reaches back as far as you keep the table, while
+[`queues`](/laravel-mcp-ops/queues) loses a failed job once `horizon.trim.failed` has passed. Use `queues` to
+read single jobs with their tags.
+
+## Stores
+
+| `queue.failed.driver` | Read |
+| --- | --- |
+| `database-uuids`, `database` | The `table` on the connection in `database`, and no other table. |
+| `file` | The file Laravel keeps the last 100 failed jobs in by default. |
+| `dynamodb`, `null` | No: the tool stays hidden. |
+
+The tool only selects: it retries, forgets and prunes nothing.
+
+## Groups
+
+```json
+{
+  "job": "App\\Jobs\\SyncOrders",
+  "class": "Illuminate\\Http\\Client\\ConnectionException",
+  "message": "cURL error [number]: Operation timed out after [number] milliseconds",
+  "location": "app/Services/OrderClient.php:41",
+  "count": 412,
+  "perDay": {"2026-12-29": 180, "2026-12-30": 232},
+  "perHour": null,
+  "firstSeen": "2026-12-29 03:10:07",
+  "lastSeen": "2026-12-30 18:44:51",
+  "queues": {"redis:default": 400, "redis:sync": 12},
+  "newestIds": ["0b8e3f0a-6f0e-4d5e-9a55-0f6f2c1f7a11"],
+  "sample": "Illuminate\\Http\\Client\\ConnectionException: cURL error 28: ..."
+}
+```
+
+- Jobs share a group when their name, the class of their exception and its `location` are the same. `location`
+  is the first place outside `vendor/` and the entry files; without one, as when a job ran out of attempts, the
+  `message` takes its place.
+- An exception with causes counts as the one thrown last. PHP prints the causes first, so in `sample` it comes
+  at the end, after `Next`.
+- `perHour` counts a period of one day per hour, and is `null` for a longer one.
+- `newestIds` holds the IDs of the newest five, for you to pass to `php artisan queue:retry`.
+- `sort` puts first the groups with the most jobs (`count`, the default) or the ones that failed last
+  (`last_seen`).
+
+<Aside type="caution" title="Only what is left in the store">
+A job that was retried, forgotten or pruned has left the store and no longer counts, so a low count can also
+mean that someone retried the rest.
+</Aside>
+
+## Arguments
+
+The arguments of a job never leave your app. On the database drivers only the first 1,000 characters of a
+payload are read, enough for the name Laravel writes at its start, and nothing but that name is taken from
+them. `job` is `null` when there is no name to read.
+
+`job`, `class`, `message`, `location`, `queues` and `sample` go through the [masks](/laravel-mcp-ops/masking),
+and `sample` is cut short as an entry of `log-entries`.
+
+A database that does not answer or a missing table gives an error naming the class of its exception alone, as
+its message can name the hosts and credentials of your config.
+
+## Large tables
+
+Rows are read 50 at a time from the newest one of the period, up to the first one older than it. The read also
+stops after `scan_bytes`, and `meta.incomplete` and `meta.readBackTo` then tell how far back it got.

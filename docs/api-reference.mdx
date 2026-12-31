@@ -13,6 +13,7 @@ to the first of them.
 | Tool | Class | Shows up while |
 | --- | --- | --- |
 | [`exceptions`](#exceptions) | `Mcp\Tools\Logs\ExceptionsTool` | a source is in the `monolog` format |
+| [`failed-jobs`](#failed-jobs) | `Mcp\Tools\Queues\FailedJobsTool` | `queue.failed` has a database driver or the `file` one |
 | [`health`](#health) | `Mcp\Tools\Health\HealthTool` | always |
 | [`log-entries`](#log-entries) | `Mcp\Tools\Logs\LogEntriesTool` | a source is in the `monolog` or `console` format |
 | [`queues`](#queues) | `Mcp\Tools\Queues\QueuesTool` | Horizon is installed |
@@ -34,6 +35,17 @@ Groups the errors of a `monolog` source over a period — see [Logs and errors](
 | `from` | `Y-m-d` | `until` |
 | `until` | `Y-m-d` | today |
 | `level` | `debug` to `emergency` | `error` |
+| `sort` | `count` or `last_seen` | `count` |
+| `limit` | 1 to `max_groups` (30) | `default_groups` (10) |
+
+### failed-jobs
+
+Groups the jobs in the store of `queue.failed` over a period — see [Failed jobs](/laravel-mcp-ops/failed-jobs).
+
+| Argument | Type | Default |
+| --- | --- | --- |
+| `from` | `Y-m-d` | `until` |
+| `until` | `Y-m-d` | today |
 | `sort` | `count` or `last_seen` | `count` |
 | `limit` | 1 to `max_groups` (30) | `default_groups` (10) |
 
@@ -131,7 +143,7 @@ Fkrzski\LaravelMcpOps\Mcp\Prompts\TriagePrompt
 Fkrzski\LaravelMcpOps\Mcp\Servers\OpsServer
 ```
 
-An MCP server named `Ops` with all seven tools and both prompts, and instructions that tell the agent what
+An MCP server named `Ops` with all eight tools and both prompts, and instructions that tell the agent what
 each tool is for and where to start. It registers no route — see
 [Serving the tools](/laravel-mcp-ops/configuration#serving-the-tools).
 
@@ -148,15 +160,15 @@ Publishes `config/mcp-ops.php`, and leaves one you already have untouched.
 ### about
 
 ```text frame="terminal" title="php artisan about --only=mcp_ops"
-  Mcp Ops ....................................................................................
-  Ability ............................................................................... none
-  Deploy steps .................................................................... migrations
-  Log sources ....................... laravel (monolog, daily), schedule-runs (monolog, daily)
-  Masks ........ secrets, emails, ip_addresses, user_ids, sql_values, call_arguments, 1 custom
-  Schedule runs ......................................................... to schedule-runs.log
-  Schedule source .............................................................. schedule-runs
-  Slow queries ............................................. over 1000 ms, to slow-queries.log
-  Tools ...... log-entries, exceptions, schedule, health, queues (off), requests, slow-queries
+  Mcp Ops .................................................................................................
+  Ability ............................................................................................ none
+  Deploy steps ................................................................................. migrations
+  Log sources .................................... laravel (monolog, daily), schedule-runs (monolog, daily)
+  Masks ..................... secrets, emails, ip_addresses, user_ids, sql_values, call_arguments, 1 custom
+  Schedule runs ...................................................................... to schedule-runs.log
+  Schedule source ........................................................................... schedule-runs
+  Slow queries .......................................................... over 1000 ms, to slow-queries.log
+  Tools ...... log-entries, exceptions, schedule, health, queues (off), requests, slow-queries, failed-jobs
 ```
 
 `none` stands for an ability, a schedule source, deploy steps or masks that are not set, `(off)` for a tool
@@ -181,6 +193,7 @@ A tool returns these as an error the agent reads, and goes on answering the next
 | `mcp-ops.schedule.source must name a source of mcp-ops.sources in the monolog format, which holds the records of the run recorder, or in the console format, which holds the output of schedule:run.` | `schedule.source` names no `monolog` or `console` source. |
 | `mcp-ops.slow_queries.source must name a source of mcp-ops.sources in the monolog format, which holds the records of the slow query recorder.` | `slow_queries.source` names no `monolog` source. |
 | `Horizon could not be read from Redis: {class}. The message is left out, as it can name the hosts and credentials of the config.` | Horizon's Redis does not answer. |
+| `The failed jobs could not be read from the store in queue.failed: {class}. The message is left out, as it can name the hosts and credentials of the config.` | The database does not answer, or the table is missing. |
 
 A source that does not fit the config shape throws `InvalidLogConfigException` once a tool is built,
 naming the key to fix:

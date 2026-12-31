@@ -34,5 +34,8 @@ ran for. Its exception is masked and cut short as a `monolog` entry of `log-entr
 tags are masked. Horizon tags a job with every model it carries, such as `App\Models\User:42`, so the key
 of a model tag becomes `[key]` under the `user_ids` mask.
 
+To see which jobs fail most, or to look further back than Horizon does, read them grouped with
+[`failed-jobs`](/laravel-mcp-ops/failed-jobs).
+
 A Redis that does not answer gives an error naming the class of its exception alone, as its message can
 name the hosts and credentials of your config.
