@@ -36,7 +36,7 @@ it('offers a tool the sources in its formats, in their configured order, the fir
     'log-entries, which leaves the access logs out' => [ToolEnum::LogEntries, ['horizon', 'laravel', 'cron', 'audit']],
     'exceptions' => [ToolEnum::Exceptions, ['laravel', 'audit']],
     'requests' => [ToolEnum::Requests, ['server', 'proxy', 'edge']],
-    'schedule' => [ToolEnum::Schedule, ['horizon', 'cron']],
+    'schedule' => [ToolEnum::Schedule, ['horizon', 'laravel', 'cron', 'audit']],
 ]);
 
 it('offers no source to a tool that reads no log', function (ToolEnum $tool): void {
@@ -58,7 +58,7 @@ it('refuses a source the tool does not read', function (ToolEnum $tool, string $
     expect(static fn (): LogSource => toolLogSources($tool)->resolve($name))->toThrow(InvalidLogConfigException::class, $message);
 })->with([
     'in another format' => [ToolEnum::LogEntries, 'server', 'mcp-ops.sources holds no server source in the monolog or console format, which log-entries reads.'],
-    'unknown' => [ToolEnum::Schedule, 'nginx', 'mcp-ops.sources holds no nginx source in the console format, which schedule reads.'],
+    'unknown' => [ToolEnum::Schedule, 'nginx', 'mcp-ops.sources holds no nginx source in the monolog or console format, which schedule reads.'],
 ]);
 
 it('has no default while no source is in a format the tool reads', function (): void {
