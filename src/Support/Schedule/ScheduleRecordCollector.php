@@ -42,13 +42,15 @@ final class ScheduleRecordCollector
     /** @var array<array-key, RunTally> The runs and skips of each task within the period; empty without one. */
     private array $tallies = [];
 
-    private readonly ?string $fromDay;
+    private readonly ?string $from;
 
-    private readonly ?string $untilDay;
+    private readonly ?string $until;
+
+    private readonly ?string $earliest;
 
     /**
      * @param  list<string>  $tasks  The names of the tasks, as TaskName tells them.
-     * @param  LogPeriod|null  $period  The days history counts; null counts none.
+     * @param  LogPeriod|null  $period  The period history counts; null counts none.
      */
     public function __construct(
         private readonly array $tasks,
@@ -56,8 +58,9 @@ final class ScheduleRecordCollector
         private readonly MonologRecordService $monologRecordService,
     ) {
         $this->pending = array_flip($tasks);
-        $this->fromDay = $period?->from?->toDateString();
-        $this->untilDay = $period?->until->toDateString();
+        $this->from = $period?->start();
+        $this->until = $period?->end();
+        $this->earliest = $period?->earliest();
 
         if ($period instanceof LogPeriod) {
             foreach ($tasks as $task) {
@@ -74,7 +77,7 @@ final class ScheduleRecordCollector
             return;
         }
 
-        $tally = $monologRecord->day >= $this->fromDay && $monologRecord->day <= $this->untilDay ? $this->tallies[$record->task] ?? null : null;
+        $tally = $record->at >= $this->from && $record->at <= $this->until ? $this->tallies[$record->task] ?? null : null;
 
         if ($record->state === RunStateEnum::Started) {
             $this->addRun($record, $this->endOf($record), $tally);
@@ -93,11 +96,11 @@ final class ScheduleRecordCollector
     }
 
     /**
-     * Whether no older record can add anything, once the records of this day are being read.
+     * Whether no older record can add anything, once the records of this time are being read.
      */
-    public function isDone(string $day): bool
+    public function isDone(string $time): bool
     {
-        return $this->pending === [] && ($this->tallies === [] || $day < $this->fromDay);
+        return $this->pending === [] && ($this->tallies === [] || $time < $this->earliest);
     }
 
     /**

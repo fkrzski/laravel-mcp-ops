@@ -30,7 +30,6 @@ beforeEach(function (): void {
 function groupFailedJobs(
     string $from = '2026-12-30',
     ?string $until = null,
-    ?LogPeriod $period = null,
     FailedJobSortEnum $sort = FailedJobSortEnum::Count,
     int $limit = 10,
     ?LogLimits $limits = null,
@@ -46,7 +45,7 @@ function groupFailedJobs(
         new MessageSummary($redaction, $limits, '/app'),
         app(FailedJobConfig::class),
         $limits,
-    )->groups(new FailedJobQueryDto($period ?? LogPeriod::fromInput($from, $until ?? $from), $sort, $limit));
+    )->groups(new FailedJobQueryDto(LogPeriod::fromInput($from, $until ?? $from), $sort, $limit));
 }
 
 /**
@@ -133,6 +132,17 @@ it('counts the jobs of a one-day period per hour, oldest first', function (): vo
     }
 
     expect(groupFailedJobs()->groups[0]->perHour)->toBe(['09' => 1, '10' => 2]);
+});
+
+it('counts the jobs of a part of a day, each end whole', function (): void {
+    foreach (['2026-12-30 09:59:59', '2026-12-30 10:00:00', '2026-12-30 10:30:59.500', '2026-12-30 10:31:00'] as $failedAt) {
+        storeFailedJob($failedAt);
+    }
+
+    $result = groupFailedJobs(from: '2026-12-30 10:00', until: '2026-12-30 10:30');
+
+    expect($result->groups[0])->count->toBe(2)->perHour->toBe(['10' => 2])
+        ->and($result->meta)->from->toBe('2026-12-30 10:00:00')->until->toBe('2026-12-30 10:30:59');
 });
 
 it('counts the jobs of each queue, most first', function (): void {
@@ -256,20 +266,6 @@ it('tells the store, the period, its oldest day and the masks applied', function
 
     expect(groupFailedJobs(from: '2026-12-29', until: '2026-12-30', redaction: new LogRedactionService([MaskEnum::Secrets, MaskEnum::Emails], ['~order-\d+~' => '[order]']))->meta)
         ->toEqual(new FailedJobPeriodMetaDto(FailedJobDriverEnum::DatabaseUuids, '2026-12-29', '2026-12-30', '2026-11-02', ['secrets', 'emails'], 1, incomplete: false, readBackTo: null));
-});
-
-it('reads back to the oldest day without a first day', function (): void {
-    $this->travelTo('2026-12-31 12:00:00');
-
-    expect(groupFailedJobs(period: LogPeriod::wholeLog())->meta)->from->toBe('2026-12-31')->oldestDay->toBeNull();
-
-    storeFailedJob('2026-11-02 10:00:00');
-    storeFailedJob('2026-12-30 10:00:00');
-
-    $result = groupFailedJobs(period: LogPeriod::wholeLog());
-
-    expect($result->meta)->from->toBe('2026-11-02')->until->toBe('2026-12-31')
-        ->and($result->groups[0]->count)->toBe(2);
 });
 
 it('names the configured limits in its note', function (): void {

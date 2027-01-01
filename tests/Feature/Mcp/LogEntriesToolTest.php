@@ -5,10 +5,12 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Fkrzski\LaravelMcpOps\Mcp\Servers\OpsServer;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Logs\LogEntriesTool;
+use Fkrzski\LaravelMcpOps\Services\Logs\LogEntryService;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogCursor;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
+use Laravel\Mcp\Request;
 
 mutates(LogEntriesTool::class);
 
@@ -59,6 +61,7 @@ it('reads the source, days, level, phrase and limit asked for', function (string
 })->with([
     'a console source' => ['see' => '{"time":"2026-11-05 10:00:00","level":null,"text":"2026-11-05 10:00:00 App\\\\Jobs\\\\SendMailJob … 1s FAIL"}', 'dontSee' => 'Slow query', 'source' => 'worker'],
     'a longer period' => ['see' => 'Mail to [email] bounced', 'dontSee' => '"from":"2026-11-05"', 'from' => '2026-11-04'],
+    'a part of a day' => ['see' => '"from":"2026-11-05 10:30:00","until":"2026-11-05 11:00:59"', 'dontSee' => 'Slow query', 'from' => '2026-11-05 10:30', 'until' => '2026-11-05 11:00'],
     'an earlier day' => ['see' => '"from":"2026-11-04","until":"2026-11-04"', 'dontSee' => 'Slow query', 'from' => '2026-11-04', 'until' => '2026-11-04'],
     'a level' => ['see' => '"level":"error"', 'dontSee' => 'Slow query', 'level' => 'error'],
     'a phrase' => ['see' => 'Slow query', 'dontSee' => 'timed out', 'phrase' => 'slow'],
@@ -74,6 +77,24 @@ it('reads on from a cursor', function (): void {
         ->assertDontSee('timed out');
 });
 
+it('pages through a period that has a time', function (): void {
+    writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', array_map(static fn (string $time): string => monologLogRecord('2026-11-05 '.$time, 'ERROR', 'Mail timed out'), ['09:00:00', '10:00:00', '10:30:00', '11:00:59', '11:01:00']));
+    $arguments = ['from' => '2026-11-05 10:00', 'until' => '2026-11-05 11:00', 'limit' => 1];
+    $times = [];
+
+    do {
+        /** @var string $text */
+        $text = app(LogEntriesTool::class)->handle(new Request($arguments), app(LogEntryService::class))->content()->toArray()['text'];
+
+        /** @var array{entries: list<array{time: string}>, nextCursor: string|null} $page */
+        $page = json_decode($text, true, flags: JSON_THROW_ON_ERROR);
+        $times = [...$times, ...array_column($page['entries'], 'time')];
+        $arguments['cursor'] = $page['nextCursor'];
+    } while ($page['nextCursor'] !== null);
+
+    expect($times)->toBe(['2026-11-05 11:00:59', '2026-11-05 10:30:00', '2026-11-05 10:00:00']);
+});
+
 it('refuses what it cannot read', function (string $error, ?string $source = null, ?string $from = null, ?string $until = null, ?string $level = null, string|int|null $phrase = null, ?int $limit = null, string|int|null $cursor = null): void {
     $arguments = array_filter(['source' => $source, 'from' => $from, 'until' => $until, 'level' => $level, 'phrase' => $phrase, 'limit' => $limit, 'cursor' => $cursor], static fn (string|int|null $value): bool => $value !== null);
 
@@ -83,9 +104,11 @@ it('refuses what it cannot read', function (string $error, ?string $source = nul
     'a malformed cursor' => ['error' => 'The cursor is not a nextCursor of this tool.', 'cursor' => 'nope'],
     'a level for console lines' => ['error' => 'worker lines carry no level.', 'source' => 'worker', 'level' => 'error'],
     'a period that ends before it starts' => ['error' => 'The period cannot start after it ends.', 'from' => '2026-11-05', 'until' => '2026-11-04'],
-    'a day to come' => ['error' => 'The until field must be a date before or equal to today.', 'until' => '2026-11-06'],
-    'a first day to come' => ['error' => 'The from field must be a date before or equal to today.', 'from' => '2026-11-06'],
-    'a day in another format' => ['error' => 'The from field must match the format Y-m-d.', 'from' => '05.11.2026'],
+    'a time to come' => ['error' => 'The until field must be a date before or equal to now.', 'until' => '2026-11-05 12:00:01'],
+    'a time in another format' => ['error' => 'The from field must be a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s.', 'from' => '2026-11-05T09:00:00Z'],
+    'a day to come' => ['error' => 'The until field must be a date before or equal to now.', 'until' => '2026-11-06'],
+    'a first day to come' => ['error' => 'The from field must be a date before or equal to now.', 'from' => '2026-11-06'],
+    'a day in another format' => ['error' => 'The from field must be a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s.', 'from' => '05.11.2026'],
     'an unknown level' => ['error' => 'The selected level is invalid.', 'level' => 'fatal'],
     'a phrase of one letter' => ['error' => 'The phrase field must be at least 2 characters.', 'phrase' => 'x'],
     'a phrase too long' => ['error' => 'The phrase field must not be greater than 200 characters.', 'phrase' => str_repeat('x', 201)],

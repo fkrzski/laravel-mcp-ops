@@ -145,7 +145,7 @@ it('sums up the runs of a period where the source holds the records of the recor
         ->assertDontSee(['SECRET123', 'jane@example.com']);
 });
 
-it('takes from alone up to today, and until alone as one day', function (?string $from, ?string $until, string $period): void {
+it('takes from alone up to today, and until alone from the start of its day', function (?string $from, ?string $until, string $period): void {
     config(['mcp-ops.schedule.source' => 'schedule-runs']);
     writeLogFile($this->logDirectory, 'schedule-runs-2026-11-04.log', [recordedRun('2026-11-04 11:00:00', artisanLogKey('horizon:snapshot'))]);
 
@@ -153,6 +153,8 @@ it('takes from alone up to today, and until alone as one day', function (?string
 })->with([
     'from' => ['2026-11-03', null, '"from":"2026-11-03","until":"2026-11-05"'],
     'until' => [null, '2026-11-04', '"from":"2026-11-04","until":"2026-11-04"'],
+    'from with a time' => ['2026-11-04 11:00', null, '"from":"2026-11-04 11:00:00","until":"2026-11-05"'],
+    'until with a time' => [null, '2026-11-04 11:00', '"from":"2026-11-04","until":"2026-11-04 11:00:59"'],
     'neither' => [null, null, '"from":null,"until":null'],
 ]);
 
@@ -161,8 +163,10 @@ it('refuses a period it cannot count', function (?string $from, ?string $until, 
 
     OpsServer::tool(ScheduleTool::class, array_filter(['from' => $from, 'until' => $until]))->assertHasErrors([$error]);
 })->with([
-    'no day' => ['yesterday', null, 'The from field must match the format Y-m-d.'],
-    'a day to come' => [null, '2026-11-06', 'The until field must be a date before or equal to today.'],
+    'no day' => ['yesterday', null, 'The from field must be a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s.'],
+    'a day to come' => [null, '2026-11-06', 'The until field must be a date before or equal to now.'],
+    'a time to come' => [null, '2026-11-05 12:06', 'The until field must be a date before or equal to now.'],
+    'a time in another format' => ['2026-11-05T09:00:00Z', null, 'The from field must be a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s.'],
     'a start after its end' => ['2026-11-05', '2026-11-04', 'The period cannot start after it ends.'],
 ]);
 

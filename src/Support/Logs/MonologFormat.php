@@ -18,9 +18,11 @@ final readonly class MonologFormat implements LogFormat
 {
     public const string HEADER = '~^\[(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})[^\]]*\] [\w.-]+\.(DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|EMERGENCY): ~';
 
-    public function day(string $line): ?string
+    public function time(string $line): ?string
     {
-        return $this->header($line)['day'] ?? null;
+        $header = $this->header($line);
+
+        return $header === null ? null : $header['day'].' '.$header['time'];
     }
 
     public function records(iterable $lines): Generator

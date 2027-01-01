@@ -71,6 +71,7 @@ it('groups the source, days, order and number of groups asked for', function (st
 })->with([
     'another access log' => ['see' => '"source":"proxy"', 'dontSee' => 'users', 'source' => 'proxy'],
     'a longer period' => ['see' => '"route":"reports","name":null,"unrouted":null,"requests":3,"statuses":{"2xx":2,"3xx":0,"4xx":0,"5xx":1},"errorStatuses":{"500":1}', 'dontSee' => '"from":"2026-11-05"', 'from' => '2026-11-04'],
+    'a part of a day' => ['see' => '"from":"2026-11-05 10:00:00","until":"2026-11-05 10:00:59"', 'dontSee' => '"requests":2', 'from' => '2026-11-05 10:00', 'until' => '2026-11-05 10:00'],
     'an earlier day' => ['see' => '"until":"2026-11-04"', 'dontSee' => 'users', 'from' => '2026-11-04', 'until' => '2026-11-04'],
     'the busiest first' => ['see' => '"groups":[{"method":"GET","route":"reports"', 'dontSee' => '"groups":[{"method":"GET","route":"users', 'sort' => 'count'],
     'the most failing first' => ['see' => '"groups":[{"method":"GET","route":"reports"', 'dontSee' => '"from":"2026-11-05"', 'from' => '2026-11-04', 'sort' => 'errors'],
@@ -82,10 +83,12 @@ it('refuses what it cannot count', function (string $error, ?string $source = nu
     OpsServer::tool(RequestsTool::class, requestsToolArguments($source, $from, $until, $sort, $limit))->assertHasErrors([$error]);
 })->with([
     'a period that ends before it starts' => ['error' => 'The period cannot start after it ends.', 'from' => '2026-11-05', 'until' => '2026-11-04'],
-    'a day to come' => ['error' => 'The until field must be a date before or equal to today.', 'until' => '2026-11-06'],
-    'a first day to come' => ['error' => 'The from field must be a date before or equal to today.', 'from' => '2026-11-06'],
-    'a day in another format' => ['error' => 'The from field must match the format Y-m-d.', 'from' => '05.11.2026'],
-    'a last day in another format' => ['error' => 'The until field must match the format Y-m-d.', 'until' => '05.11.2026'],
+    'a time to come' => ['error' => 'The until field must be a date before or equal to now.', 'until' => '2026-11-05 12:00:01'],
+    'a time in another format' => ['error' => 'The from field must be a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s.', 'from' => '2026-11-05T09:00:00Z'],
+    'a day to come' => ['error' => 'The until field must be a date before or equal to now.', 'until' => '2026-11-06'],
+    'a first day to come' => ['error' => 'The from field must be a date before or equal to now.', 'from' => '2026-11-06'],
+    'a day in another format' => ['error' => 'The from field must be a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s.', 'from' => '05.11.2026'],
+    'a last day in another format' => ['error' => 'The until field must be a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s.', 'until' => '05.11.2026'],
     'an unknown order' => ['error' => 'The selected sort is invalid.', 'sort' => 'slowest'],
     'more groups than configured' => ['error' => 'The limit field must not be greater than 100.', 'limit' => 101],
     'no groups' => ['error' => 'The limit field must be at least 1.', 'limit' => 0],

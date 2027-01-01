@@ -14,11 +14,11 @@
                 "type": "string"
             },
             "from": {
-                "description": "First day to read, Y-m-d. Defaults to until. meta.oldestDay tells the oldest day the log still holds.",
+                "description": "Start of the period to read: a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s, in UTC. Defaults to the start of the day of until. meta.oldestDay tells the oldest day the log still holds.",
                 "type": "string"
             },
             "until": {
-                "description": "Last day to read, Y-m-d, counted whole. Defaults to today.",
+                "description": "End of the period, in the same forms, reading all of the day, minute or second it names. Defaults to today.",
                 "type": "string"
             },
             "level": {
@@ -47,7 +47,7 @@
                 "type": "integer"
             },
             "cursor": {
-                "description": "nextCursor of the previous page, to read older entries with the same source and days.",
+                "description": "nextCursor of the previous page, to read older entries with the same source, from and until.",
                 "type": "string"
             }
         },

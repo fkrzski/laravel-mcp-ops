@@ -4,7 +4,8 @@ description: How failed-jobs groups the jobs in Laravel's own store of failed jo
 ---
 
 Every queue worker of Laravel, those of Horizon included, writes a job it gives up on to the store set in
-`queue.failed`, by default the `failed_jobs` table. `failed-jobs` groups the jobs in it over a period, the way
+`queue.failed`, by default the `failed_jobs` table. `failed-jobs` groups the jobs in it over a
+[period](/laravel-mcp-ops/logs#periods), the way
 [`exceptions`](/laravel-mcp-ops/logs#exceptions) groups the errors in a log, so a job that failed 400 times is
 one group instead of 400 entries.
 
@@ -46,7 +47,7 @@ The tool only selects: it retries, forgets and prunes nothing.
   `message` takes its place.
 - An exception with causes counts as the one thrown last. PHP prints the causes first, so in `sample` it comes
   at the end, after `Next`.
-- `perHour` counts a period of one day per hour, and is `null` for a longer one.
+- `perHour` counts a period within one day per hour, and is `null` for a longer one.
 - `newestIds` holds the IDs of the newest five, for you to pass to `php artisan queue:retry`.
 - `sort` puts first the groups with the most jobs (`count`, the default) or the ones that failed last
   (`last_seen`).
@@ -71,4 +72,4 @@ its message can name the hosts and credentials of your config.
 ## Large tables
 
 Rows are read 50 at a time from the newest one of the period, up to the first one older than it. The read also
-stops after `scan_bytes`, and `meta.incomplete` and `meta.readBackTo` then tell how far back it got.
+stops after `scan_bytes`, and you can [read on](/laravel-mcp-ops/logs#reading-on) from `meta.readBackTo`.

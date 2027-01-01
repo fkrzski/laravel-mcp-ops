@@ -96,8 +96,6 @@ final readonly class LogSource
     /**
      * Newest first, the files of the period that exist.
      *
-     * @param  CarbonImmutable  $from  The start of a day.
-     * @param  CarbonImmutable  $until  The start of a day.
      * @return list<string>
      */
     public function periodFiles(CarbonImmutable $from, CarbonImmutable $until): array

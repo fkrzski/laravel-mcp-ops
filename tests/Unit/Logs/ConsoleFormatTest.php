@@ -7,16 +7,16 @@ use Fkrzski\LaravelMcpOps\Support\Logs\ConsoleFormat;
 
 mutates(ConsoleFormat::class);
 
-it('reads the day and time a line starts with', function (string $line): void {
-    expect(new ConsoleFormat()->day($line))->toBe('2026-11-05')
+it('reads the time a line starts with', function (string $line): void {
+    expect(new ConsoleFormat()->time($line))->toBe('2026-11-05 10:00:00')
         ->and(logFormatRecords(new ConsoleFormat, [$line]))->toEqual([[[0, strlen($line) + 1], new ConsoleLineDto('2026-11-05', '10:00:00', $line, ownTime: true)]]);
 })->with([
     'indented, as Horizon writes it' => ['  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE'],
     'at the start of the line' => ['2026-11-05 10:00:00 Running [app:prune] .... 12ms DONE'],
 ]);
 
-it('tells no day of a line that does not start with a time', function (string $line): void {
-    expect(new ConsoleFormat()->day($line))->toBeNull();
+it('tells no time of a line that does not start with a time', function (string $line): void {
+    expect(new ConsoleFormat()->time($line))->toBeNull();
 })->with([
     'a message' => ['   INFO  Horizon started successfully.'],
     'an error of PHP' => ['PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted'],

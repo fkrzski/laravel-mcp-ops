@@ -18,7 +18,7 @@ use Laravel\Mcp\Server\Prompts\Argument;
 
 #[Name('after-deploy')]
 #[Title('After deploy')]
-#[Description('Checks whether a deploy broke anything in this application: whether the new release answers, then the errors and the requests since the deploy against the day before, as rates rather than raw counts. It names only the tools you can call.')]
+#[Description('Checks whether a deploy broke anything in this application: whether the new release answers, then the errors and the requests since the deploy against the same hours before it. It names only the tools you can call.')]
 final class AfterDeployPrompt extends Prompt
 {
     public function __construct(
@@ -48,9 +48,11 @@ final class AfterDeployPrompt extends Prompt
 
         $since = $request->string('since')->value();
         $deployedAt = CarbonImmutable::parse($since);
-        $deployDay = $deployedAt->toDateString();
-        $dayBefore = $deployedAt->subDay()->toDateString();
-        $today = CarbonImmutable::today()->toDateString();
+        $now = CarbonImmutable::now();
+        // The fewest whole days back that end before the deploy, so both periods cover the same hours.
+        $days = (int) $deployedAt->diffInDays($now) + 1;
+        $until = $now->format('Y-m-d H:i');
+        $before = "`from` {$deployedAt->subDays($days)->format('Y-m-d H:i')} and `until` {$now->subDays($days)->format('Y-m-d H:i')}";
         $steps = [];
 
         if ($this->toolAccess->sees(ToolEnum::Health)) {
@@ -58,19 +60,15 @@ final class AfterDeployPrompt extends Prompt
         }
 
         if ($this->toolAccess->sees(ToolEnum::Exceptions)) {
-            $laterDays = $deployDay === $today
-                ? ''
-                : " Then call it with `from` {$deployedAt->addDay()->toDateString()} and `until` {$today} and compare the count of each day in `perDay` with {$dayBefore}, keeping in mind that today is not over.";
-
-            $steps[] = "Call `exceptions` with `from` and `until` {$deployDay}, then again with `from` and `until` {$dayBefore}. Compare rates, not raw counts: compare `perHour` of {$deployDay} from hour {$deployedAt->format('H')} on with the same hours of {$dayBefore}, hour by hour. A group missing from {$dayBefore} whose `firstSeen` is at or after {$since} came with the deploy.".$laterDays;
+            $steps[] = "Call `exceptions` with `from` {$since} and `until` {$until}, then again with {$before}. Both periods cover the same hours, so compare the `count` of each group. A group the second answer does not have came with the deploy, unless its `totalGroups` is higher than the groups it lists: then ask again with a higher `limit`.";
         }
 
         if ($this->toolAccess->sees(ToolEnum::Requests)) {
-            $steps[] = "Call `requests` with `from` {$deployDay} and `until` {$today}, then again with `from` and `until` {$dayBefore}. It counts whole days, so {$deployDay} mixes in the hours before the deploy: compare the p95 of each route and its share of 5xx in its requests, never the number of requests.";
+            $steps[] = "Call `requests` with `from` {$since} and `until` {$until}, then again with {$before}. Compare the p95 of each route, its share of 5xx and its number of requests.";
         }
 
         return Response::text((string) new PromptText(
-            "Find out whether the deploy that finished at {$since} broke anything in this application, by comparing what happened since then with the day before, and sum up what changed, the worst first.",
+            "Find out whether the deploy that finished at {$since} broke anything in this application, by comparing what happened since then with the same hours before it, and sum up what changed, the worst first.",
             $steps,
         ));
     }

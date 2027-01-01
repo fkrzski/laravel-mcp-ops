@@ -1,7 +1,7 @@
 {
     "name": "after-deploy",
     "title": "After deploy",
-    "description": "Checks whether a deploy broke anything in this application: whether the new release answers, then the errors and the requests since the deploy against the day before, as rates rather than raw counts. It names only the tools you can call.",
+    "description": "Checks whether a deploy broke anything in this application: whether the new release answers, then the errors and the requests since the deploy against the same hours before it. It names only the tools you can call.",
     "arguments": [
         {
             "name": "since",

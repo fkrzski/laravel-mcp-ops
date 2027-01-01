@@ -11,14 +11,14 @@ mutates(CombinedFormat::class, DurationUnitEnum::class);
 it('reads a request without its address, user, referer, user agent or query string', function (): void {
     $line = rtrim(combinedLogLine('2026-11-05 10:00:00', 'POST', '/users?page=2&token=SECRET123', 201), "\n");
 
-    expect(new CombinedFormat()->day($line))->toBe('2026-11-05')
+    expect(new CombinedFormat()->time($line))->toBe('2026-11-05 10:00:00')
         ->and(logFormatRecords(new CombinedFormat, [$line]))->toEqual([[[0, strlen($line) + 1], new HandledRequestDto('2026-11-05', '10:00:00', 'POST', '/users', 201, null, 5_120)]]);
 });
 
 it('dates a request in the timezone of the application from the offset of its time', function (): void {
     $line = '203.0.113.7 - - [05/Nov/2026:00:30:00 +0100] "GET / HTTP/1.1" 200 512 "-" "curl/8.5.0"';
 
-    expect(new CombinedFormat()->day($line))->toBe('2026-11-04')
+    expect(new CombinedFormat()->time($line))->toBe('2026-11-04 23:30:00')
         ->and(logFormatRecords(new CombinedFormat, [$line])[0][1])->toHaveProperties(['day' => '2026-11-04', 'time' => '23:30:00']);
 });
 
@@ -62,7 +62,7 @@ it('gives no request a duration while the source names no unit', function (): vo
 });
 
 it('reads no request from a line that does not start as combined does', function (string $line): void {
-    expect(new CombinedFormat()->day($line))->toBeNull()
+    expect(new CombinedFormat()->time($line))->toBeNull()
         ->and(logFormatRecords(new CombinedFormat, [$line]))->toBeEmpty();
 })->with([
     'a request line of -, as on a timeout' => '203.0.113.7 - - [05/Nov/2026:10:00:00 +0000] "-" 408 0 "-" "-"',

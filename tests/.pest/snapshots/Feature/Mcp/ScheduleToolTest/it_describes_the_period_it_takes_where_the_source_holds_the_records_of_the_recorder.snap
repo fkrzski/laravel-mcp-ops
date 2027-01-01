@@ -5,11 +5,11 @@
     "inputSchema": {
         "properties": {
             "from": {
-                "description": "First day to count the runs of each task in history, Y-m-d. Defaults to until. Without from and until history is null. meta.oldestDay tells the oldest day the log still holds.",
+                "description": "Start of the period history counts the runs of each task over: a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s, in UTC. Defaults to the start of the day of until. Without from and until history is null. meta.oldestDay tells the oldest day the log still holds.",
                 "type": "string"
             },
             "until": {
-                "description": "Last day to count, Y-m-d, counted whole. Defaults to today. lastRun, lastSkip and status always tell the state right now.",
+                "description": "End of the period, in the same forms, counting all of the day, minute or second it names. Defaults to today. lastRun, lastSkip and status always tell the state right now.",
                 "type": "string"
             }
         },

@@ -248,6 +248,17 @@ describe('records of the run recorder', function (): void {
         ));
     });
 
+    it('reads back to the time the period starts at, not only to its day', function (): void {
+        scheduleRoutes($this->logDirectory, "Schedule::call(static fn (): null => null)->name('export')->hourly();");
+        writeLogFile($this->logDirectory, 'schedule-runs.log', [
+            recordedRun('2026-11-05 09:00:00', 'export'),
+            recordedRun('2026-11-05 10:00:00', 'export'),
+            recordedRun('2026-11-05 11:00:00', 'export'),
+        ]);
+
+        expect(readSchedule($this->logDirectory, 'schedule-runs', period: LogPeriod::fromInput('2026-11-05 10:00', '2026-11-05'))->tasks[0]->history?->runs)->toBe(2);
+    });
+
     it('tells a run or a skip it expects from a task that went missing', function (string $definition, string $records, TaskStatusEnum $status): void {
         $this->travelTo(CarbonImmutable::parse('2026-11-05 12:10:00'));
         scheduleRoutes($this->logDirectory, "Schedule::call(static fn (): null => null)->name('export')->hourly(){$definition};");
@@ -290,8 +301,7 @@ describe('records of the run recorder', function (): void {
             ->and(scheduleRuns($withPeriod))->toEqual(scheduleRuns($schedule))
             ->and($withPeriod->tasks[0]->history)->toEqual(new RunHistoryDto(0, 0, 0, 0, null, null, null))
             ->and([$schedule->meta->from, $schedule->meta->until, $schedule->tasks[0]->history])->toBe([null, null, null])
-            ->and([$withPeriod->meta->from, $withPeriod->meta->until])->toBe(['2026-11-04', '2026-11-04'])
-            ->and(readSchedule($this->logDirectory, 'schedule-runs', period: LogPeriod::wholeLog())->meta->from)->toBeNull();
+            ->and([$withPeriod->meta->from, $withPeriod->meta->until])->toBe(['2026-11-04', '2026-11-04']);
     });
 
     it('stops reading once every task was found and the period was read', function (?string $from, int $runs, bool $incomplete): void {

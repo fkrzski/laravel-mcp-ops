@@ -22,6 +22,7 @@ use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
 use Fkrzski\LaravelMcpOps\Support\Percentiles;
 use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
+use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
 use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogSource;
 use Illuminate\Support\Str;
 
@@ -37,7 +38,7 @@ final readonly class QueryGroupService
 
     private const int MOST_FREQUENT = 5;
 
-    private const string NOTE = "Slow queries of the period, from the Slow query records of the recorder in meta.source, one group per connection and SQL. The recorder logs only the queries slower than its threshold, so every number covers those alone and tells nothing of the faster runs of the same SQL. sql holds ? for every value: the records never carry the bindings or the literals of a query. A list of placeholders collapses to one, in (?, ?) to in (?), as do the rows of an insert, values (?, ?), (?, ?) to values (?, ?), and every run of whitespace becomes one space, so queries that differ in nothing else share a group. sql is masked and cut at %s characters. queries counts every query of the group; totalMs is the sum of their times, and p50Ms, p95Ms and maxMs are their times by the nearest rank, all in milliseconds. locations names the five places outside vendor/ that ran the most of them, relative to the application, and origins the five requests, by method and route, jobs and commands that did; a query without one only counts in queries. perDay counts by the days of the log's own timestamps; for a period of one day (from = until) perHour counts by their hours, and for a longer one it is null. Groups that tie keep the one that ran last first. Counting reads the whole period but stops after %s of log: then meta.incomplete is true and the numbers leave out everything older than meta.readBackTo, so ask for fewer days.";
+    private const string NOTE = "Slow queries of the period, from the Slow query records of the recorder in meta.source, one group per connection and SQL. The recorder logs only the queries slower than its threshold, so every number covers those alone and tells nothing of the faster runs of the same SQL. sql holds ? for every value: the records never carry the bindings or the literals of a query. A list of placeholders collapses to one, in (?, ?) to in (?), as do the rows of an insert, values (?, ?), (?, ?) to values (?, ?), and every run of whitespace becomes one space, so queries that differ in nothing else share a group. sql is masked and cut at %s characters. queries counts every query of the group; totalMs is the sum of their times, and p50Ms, p95Ms and maxMs are their times by the nearest rank, all in milliseconds. locations names the five places outside vendor/ that ran the most of them, relative to the application, and origins the five requests, by method and route, jobs and commands that did; a query without one only counts in queries. perDay counts by the days of the log's own timestamps; for a period within one day perHour counts by their hours, and for a longer one it is null. Groups that tie keep the one that ran last first. Counting reads the whole period but stops after %s of log: ".LogPeriod::READING_ON.' The percentiles of two answers do not add up to those of both periods together. When meta.readBackTo no longer moves back, the log goes on in a gzipped file too large to read.';
 
     private const string SOURCE_ERROR = 'mcp-ops.slow_queries.source must name a source of mcp-ops.sources in the monolog format, which holds the records of the slow query recorder.';
 
@@ -90,7 +91,7 @@ final readonly class QueryGroupService
             return ReadStepEnum::Continue;
         });
 
-        $oneDay = $read->from === $read->until;
+        $oneDay = $query->period->isWithinOneDay();
         $result = array_map(fn (array $group): QueryGroupDto => $this->group($group, $oneDay), $groups);
 
         // Records come newest first, so the groups already are in the order of their newest query; usort() is stable.

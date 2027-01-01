@@ -27,7 +27,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name(ToolEnum::SlowQueries->value)]
-#[Description('Groups the slow queries of this application over a period by their SQL, from the records of its slow query recorder: for each connection and SQL, how many queries were slow, per day and, over a single day, per hour, their total time, their p50, p95 and slowest times, and the five places in the application and the five requests, jobs or commands that ran the most of them. Start here to find the queries that load the database most, then read the requests or the errors of the same days. The SQL holds ? for its values, which never reach the records.')]
+#[Description('Groups the slow queries of this application over a period by their SQL, from the records of its slow query recorder: for each connection and SQL, how many queries were slow, per day and, within a single day, per hour, their total time, their p50, p95 and slowest times, and the five places in the application and the five requests, jobs or commands that ran the most of them. Start here to find the queries that load the database most, then read the requests or the errors of the same period. The SQL holds ? for its values, which never reach the records.')]
 #[IsReadOnly]
 #[IsIdempotent]
 final class SlowQueriesTool extends Tool
@@ -49,7 +49,7 @@ final class SlowQueriesTool extends Tool
             ...LogPeriod::rules(),
             'sort' => [Rule::enum(QuerySortEnum::class)],
             'limit' => ['integer', 'min:1', 'max:'.$this->limits->maxGroups],
-        ]);
+        ], LogPeriod::MESSAGES);
 
         try {
             $groups = $queryGroupService->groups(new SlowQueryQueryDto(
@@ -71,9 +71,9 @@ final class SlowQueriesTool extends Tool
     {
         return [
             'from' => $schema->string()
-                ->description('First day to count, Y-m-d. Defaults to until, and a period of one day also counts each group per hour in perHour. meta.oldestDay tells the oldest day the log still holds.'),
+                ->description('Start of the period to count: '.LogPeriod::forms().'. Defaults to the start of the day of until. A period within one day also counts each group per hour in perHour. meta.oldestDay tells the oldest day the log still holds.'),
             'until' => $schema->string()
-                ->description('Last day to count, Y-m-d, counted whole. Defaults to today.'),
+                ->description('End of the period, in the same forms, counting all of the day, minute or second it names. Defaults to today. When meta.incomplete is true, pass meta.readBackTo here to read on.'),
             'sort' => $schema->string()
                 ->enum(array_column(QuerySortEnum::cases(), 'value'))
                 ->description('total lists the groups whose queries took the most time together first, count the most frequent, p95 the slowest.')

@@ -3,9 +3,37 @@ title: Logs and errors
 description: How log-entries pages through a log newest first, and how exceptions groups the errors in it the way an error tracker does.
 ---
 
+## Periods
+
+Every tool that reads a period takes `from` and `until`, each as a day, `2026-12-30`, or with a time,
+`2026-12-30 14:00` or `2026-12-30 14:00:30`, in the time zone of your app:
+
+- each end covers all it names, so `until` `2026-12-30 16:30` takes in 16:30:59,
+- `until` is today when left out, and `from` the start of the day of `until`,
+- a time after now is refused,
+- `meta.from` and `meta.until` tell a day as a day, and a time to the second.
+
+A log can hold records a little out of order: Apache logs a request once it is answered, with the time it
+came in, and several processes can write to one file. A log is therefore read five minutes past both ends
+of the period, and a record found there counts when its own time is within it.
+
+### Reading on
+
+`exceptions`, `requests`, `slow-queries` and `failed-jobs` count back from the end of the period and stop
+after `scan_bytes`. `meta.incomplete` then says so, and `meta.readBackTo` tells the time they got to. Call
+again with `until` set to it to count the part before:
+
+```json
+{"from": "2026-12-30 14:00", "until": "2026-12-30 15:12:44"}
+```
+
+The second it names can count in both answers, and the percentiles of two answers do not add up to those of
+the whole period. The five minutes after `until` take at most half of `scan_bytes`, so each call gets
+further back, except past a gzipped file that inflates to more than `scan_bytes`, which is never read.
+
 ## log-entries
 
-`log-entries` returns a page of the entries of one source over a period of days, newest first:
+`log-entries` returns a page of the entries of one source over a [period](#periods), newest first:
 
 - a `monolog` entry keeps frame #0 and the frames outside `vendor/` of each stack trace, and only counts
   the vendor frames between them,
@@ -15,9 +43,9 @@ description: How log-entries pages through a log newest first, and how exception
 - `meta` tells the period, the oldest day the source still holds and the masks applied.
 
 A page stops after reading `scan_bytes` of log, so a rare level or phrase can return a short page with
-`nextCursor` still set. The days after `until` are skipped by bisecting each file, so they never count
-towards it. A gzipped file that inflates to more than `scan_bytes` is never read, so `nextCursor` is
-`null` at it.
+`nextCursor` still set. What is more than five minutes newer than `until` is skipped by bisecting each
+file, so it never counts towards it. A gzipped file that inflates to more than `scan_bytes` is never read,
+so `nextCursor` is `null` at it.
 
 ### Cursor
 
@@ -47,10 +75,9 @@ default), and groups them into errors:
 
 Each group gives the class, the message, the location relative to `base_path()`, the count in the
 period and per day of the log's own timestamps, the first and last time it was seen and its newest
-entry as `log-entries` returns it. Over a single day, when `from` and `until` are the same, `perHour`
-counts it per hour too. `sort` puts the most frequent (`count`) or the most recent (`last_seen`) errors
-first.
+entry as `log-entries` returns it. Over a period within one day, `perHour` counts it per hour too. `sort`
+puts the most frequent (`count`) or the most recent (`last_seen`) errors first.
 
-Counting reads the whole period, so it stops after `scan_bytes` of log too: `meta.incomplete` then says
-so, and `meta.readBackTo` tells the time of the oldest entry it got to. Once the samples hold
-`page_characters`, the next groups come without theirs.
+Counting reads the whole period, so it stops after `scan_bytes` of log too, and you can
+[read on](#reading-on) from there. Once the samples hold `page_characters`, the next groups come without
+theirs.

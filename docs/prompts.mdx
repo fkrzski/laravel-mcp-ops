@@ -19,11 +19,14 @@ as a command. Add them to your server next to the tools, or serve `OpsServer`, w
 
 `after-deploy` takes `since` (`Y-m-d H:i`, in the time zone of the logs) and starts with `health`, as a
 process started before `since` still runs the old code and a [deploy step](/laravel-mcp-ops/health#deploy-steps)
-with pending files, such as migrations, is a likely cause of new errors. It then compares rates, not raw counts, with the
-day before:
+with pending files, such as migrations, is a likely cause of new errors. It then compares the time since the
+deploy with the same hours before it:
 
-- the errors of each hour after `since` with the same hours in `exceptions`,
-- the p95 and the share of 5xx of each route in `requests`, as it counts whole days.
+- the count of each error in `exceptions`, and the errors those hours did not have,
+- the p95, the share of 5xx and the number of requests of each route in `requests`.
+
+The hours before are moved back by the fewest whole days that end before the deploy. For a deploy at 14:00
+checked at 16:30, that is 14:00 to 16:30 the day before.
 
 ## Visibility
 

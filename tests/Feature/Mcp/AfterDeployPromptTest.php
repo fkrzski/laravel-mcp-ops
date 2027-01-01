@@ -16,20 +16,23 @@ beforeEach(function (): void {
     showEveryTool();
 });
 
-it('compares the hours since a deploy of today with the day before, without naming any application', function (): void {
+it('compares the hours since a deploy with the same hours before it, without naming any application', function (): void {
     expect(promptText(app(AfterDeployPrompt::class), ['since' => '2026-11-05 14:30']))->toMatchSnapshot();
 });
 
-it('also compares the whole days after an earlier deploy', function (): void {
-    OpsServer::prompt(AfterDeployPrompt::class, ['since' => '2026-11-03 09:15'])
+it('moves the hours back by the fewest whole days that end before the deploy', function (string $since, string $from, string $until): void {
+    OpsServer::prompt(AfterDeployPrompt::class, ['since' => $since])
         ->assertOk()
         ->assertSee([
-            'Call `exceptions` with `from` and `until` 2026-11-03, then again with `from` and `until` 2026-11-02.',
-            '`perHour` of 2026-11-03 from hour 09 on',
-            'at or after 2026-11-03 09:15 came with the deploy. Then call it with `from` 2026-11-04 and `until` 2026-11-05 and compare the count of each day in `perDay` with 2026-11-02, keeping in mind that today is not over.',
-            'Call `requests` with `from` 2026-11-03 and `until` 2026-11-05',
+            "Call `exceptions` with `from` {$since} and `until` 2026-11-05 16:00, then again with `from` {$from} and `until` {$until}.",
+            "Call `requests` with `from` {$since} and `until` 2026-11-05 16:00, then again with `from` {$from} and `until` {$until}.",
         ]);
-});
+})->with([
+    'a deploy this very minute' => ['2026-11-05 16:00', '2026-11-04 16:00', '2026-11-04 16:00'],
+    'a deploy a minute less than a day ago' => ['2026-11-04 16:01', '2026-11-03 16:01', '2026-11-04 16:00'],
+    'a deploy a day ago' => ['2026-11-04 16:00', '2026-11-02 16:00', '2026-11-03 16:00'],
+    'a deploy of some days ago' => ['2026-11-03 09:15', '2026-10-31 09:15', '2026-11-02 16:00'],
+]);
 
 it('leaves out the tools the user does not see and numbers the rest', function (string $tool, string $see): void {
     config(['mcp-ops.tools.'.$tool => false]);

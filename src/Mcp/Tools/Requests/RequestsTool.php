@@ -26,7 +26,7 @@ use Laravel\Mcp\Server\Tools\Annotations\IsIdempotent;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name(ToolEnum::Requests->value)]
-#[Description('Groups the requests the web server of this application answered over a period by the route that took them, from its access log: for each route and method, how many requests it got, how many ended in 2xx, 3xx, 4xx and 5xx and in each exact status from 400, how long they took at p50, p95 and the slowest, and how large their responses were at p50 and the largest. The requests no route takes come in two groups, below and from status 400. Start here to find slow routes and server errors, then read the errors of the same days with exceptions. It never returns the addresses, headers or query strings of the requests.')]
+#[Description('Groups the requests the web server of this application answered over a period by the route that took them, from its access log: for each route and method, how many requests it got, how many ended in 2xx, 3xx, 4xx and 5xx and in each exact status from 400, how long they took at p50, p95 and the slowest, and how large their responses were at p50 and the largest. The requests no route takes come in two groups, below and from status 400. Start here to find slow routes and server errors, then read the errors of the same period with exceptions. It never returns the addresses, headers or query strings of the requests.')]
 #[IsReadOnly]
 #[IsIdempotent]
 final class RequestsTool extends Tool
@@ -51,7 +51,7 @@ final class RequestsTool extends Tool
             ...LogPeriod::rules(),
             'sort' => [Rule::enum(RequestSortEnum::class)],
             'limit' => ['integer', 'min:1', 'max:'.$this->limits->maxRoutes],
-        ]);
+        ], LogPeriod::MESSAGES);
 
         try {
             $groups = $requestGroupService->groups(new RequestQueryDto(
@@ -80,9 +80,9 @@ final class RequestsTool extends Tool
                 ->description('Which access log to read.')
                 ->default($sources->default()->name),
             'from' => $schema->string()
-                ->description('First day to count, Y-m-d. Defaults to until. meta.oldestDay tells the oldest day the log still holds.'),
+                ->description('Start of the period to count: '.LogPeriod::forms().'. Defaults to the start of the day of until. meta.oldestDay tells the oldest day the log still holds.'),
             'until' => $schema->string()
-                ->description('Last day to count, Y-m-d, counted whole. Defaults to today.'),
+                ->description('End of the period, in the same forms, counting all of the day, minute or second it names. Defaults to today. When meta.incomplete is true, pass meta.readBackTo here to read on.'),
             'sort' => $schema->string()
                 ->enum(array_column(RequestSortEnum::cases(), 'value'))
                 ->description('p95 lists the slowest groups first, count the busiest, errors the ones with the most 5xx.')
