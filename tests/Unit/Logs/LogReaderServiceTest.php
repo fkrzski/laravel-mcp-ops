@@ -91,6 +91,21 @@ function logRecordTimes(array $records): array
     return array_map(static fn (MonologRecordDto|ConsoleLineDto|HandledRequestDto $record): string => $record->day.' '.$record->time, $records);
 }
 
+/**
+ * A file with one record of the format at each time.
+ *
+ * @param  list<string>  $times  Oldest first, as they are appended.
+ */
+function writeLogLines(string $directory, string $file, LogFormatEnum $format, array $times): void
+{
+    writeLogFile($directory, $file, array_map(static fn (string $time): string => match ($format) {
+        LogFormatEnum::Monolog => monologLogRecord($time, 'ERROR', 'Mail timed out'),
+        LogFormatEnum::Console => "  {$time} App\\Jobs\\SendMailJob ........ 1s DONE\n",
+        LogFormatEnum::Caddy => caddyLogLine($time),
+        LogFormatEnum::Combined => combinedLogLine($time),
+    }, $times));
+}
+
 it('hands over the records of the period newest first, past a day without a file', function (): void {
     writeLogFile($this->logDirectory, 'laravel-2026-11-02.log', [monologLogRecord('2026-11-02 10:00:00', 'ERROR', 'Mail timed out')]);
     $older = monologLogRecord('2026-11-03 09:00:00', 'ERROR', 'Mail to jane@example.com bounced');
@@ -192,18 +207,57 @@ it('ends the period at a line, not at a later time the line quotes', function ()
     ]);
 });
 
-it('reads back from the end of the period, so the records after it cost no scan_bytes', function (): void {
+it('reads back from five minutes past the end of the period, so the records after that cost no scan_bytes', function (): void {
     $old = "  2026-11-04 23:59:00 App\\Jobs\\SendMailJob ........ 1s DONE\n";
     writeLogFile($this->logDirectory, 'horizon.log', [
         $old,
-        "  2026-11-05 00:01:00 App\\Jobs\\SendMailJob ........ 1s DONE\n",
-        "  2026-11-05 00:02:00 App\\Jobs\\SendMailJob ........ 1s DONE\n",
+        "  2026-11-05 00:05:00 App\\Jobs\\SendMailJob ........ 1s DONE\n",
+        "  2026-11-05 00:06:00 App\\Jobs\\SendMailJob ........ 1s DONE\n",
     ]);
 
     expect(readLogRecords($this->horizon, from: '2026-11-04', limits: logLimits(scanBytes: strlen($old) + 1)))->toEqual([
         [new ConsoleLineDto('2026-11-04', '23:59:00', rtrim($old, "\n"), ownTime: true)],
         new LogReadDto('horizon', '2026-11-04', '2026-11-04', oldestDay: '2026-11-04', incomplete: false, readBackTo: null, next: null),
     ]);
+});
+
+it('reads the records up to five minutes out of order at both ends of the period', function (LogFormatEnum $format): void {
+    writeLogLines($this->logDirectory, 'worker.log', $format, [
+        '2026-11-04 23:50:00',
+        '2026-11-05 00:00:00',
+        '2026-11-04 23:55:00',
+        '2026-11-05 12:00:00',
+        '2026-11-06 00:04:59',
+        '2026-11-05 23:59:59',
+        '2026-11-06 00:05:00',
+    ]);
+
+    expect(logRecordTimes(readLogRecords(new LogSource('worker', $format, $this->logDirectory.'/worker.log'))[0]))
+        ->toBe(['2026-11-05 23:59:59', '2026-11-05 12:00:00', '2026-11-05 00:00:00']);
+})->with(LogFormatEnum::cases());
+
+it('spends half of scan_bytes at most on the minutes past the end of the period', function (): void {
+    $lines = array_map(static fn (string $time): string => "  {$time} App\\Jobs\\SendMailJob ........ 1s DONE\n", [
+        '2026-11-04 23:59:56', '2026-11-04 23:59:57', '2026-11-04 23:59:58', '2026-11-04 23:59:59',
+        '2026-11-05 00:00:00', '2026-11-05 00:00:01', '2026-11-05 00:00:02', '2026-11-05 00:00:03', '2026-11-05 00:00:04',
+    ]);
+    writeLogFile($this->logDirectory, 'horizon.log', $lines);
+
+    [$records, $read] = readLogRecords($this->horizon, from: '2026-11-04', limits: logLimits(scanBytes: 6 * strlen($lines[0])));
+
+    expect(logRecordTimes($records))->toBe(['2026-11-04 23:59:59', '2026-11-04 23:59:58', '2026-11-04 23:59:57'])
+        ->and($read->readBackTo)->toBe('2026-11-04 23:59:57');
+});
+
+it('tells no time before the period when scan_bytes runs out in the minutes before it', function (): void {
+    $lines = ["  2026-11-04 23:57:00 App\\Jobs\\SendMailJob ........ 1s DONE\n", "  2026-11-04 23:58:00 App\\Jobs\\SendMailJob ........ 1s DONE\n", "  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"];
+    writeLogFile($this->logDirectory, 'horizon.log', $lines);
+
+    [$records, $read] = readLogRecords($this->horizon, limits: logLimits(scanBytes: 2 * strlen($lines[0])));
+
+    expect(logRecordTimes($records))->toBe(['2026-11-05 10:00:00'])
+        ->and($read)->toHaveProperties(['incomplete' => true, 'readBackTo' => '2026-11-05 00:00:00'])
+        ->and(readLogRecords($this->horizon, cursor: $read->next))->toEqual([[], new LogReadDto('horizon', '2026-11-05', '2026-11-05', oldestDay: '2026-11-04', incomplete: false, readBackTo: null, next: null)]);
 });
 
 it('counts the lines that tell no day towards scan_bytes with the record above them', function (): void {
@@ -630,18 +684,19 @@ it('leaves a gzipped file that inflates to more than scan_bytes unread, at the o
     ]);
 });
 
-it('reads a gzipped file only while it inflates to scan_bytes at most, back to the end of the period before any record', function (int $spare, array $times, string $readBackTo): void {
+it('reads a gzipped file only while it inflates to scan_bytes at most, back to the end of the period before any record of it', function (int $spare, string $newer, array $times, string $readBackTo): void {
     $backup = ["  2026-11-04 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n", "  2026-11-04 11:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"];
     writeGzippedLogFile($this->logDirectory, 'horizon.log.1.gz', $backup);
-    writeLogFile($this->logDirectory, 'horizon.log', ["  2026-11-05 10:00:00 App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
+    writeLogFile($this->logDirectory, 'horizon.log', ["  {$newer} App\\Jobs\\SendMailJob ........ 1s DONE\n"]);
 
     [$records, $read] = readLogRecords($this->horizon, from: '2026-11-04', limits: logLimits(scanBytes: strlen(implode('', $backup)) + $spare));
 
     expect(logRecordTimes($records))->toBe($times)
         ->and($read)->toHaveProperties(['incomplete' => true, 'readBackTo' => $readBackTo]);
 })->with([
-    'inflating to scan_bytes' => [0, ['2026-11-04 11:00:00', '2026-11-04 10:00:00'], '2026-11-04 10:00:00'],
-    'inflating to a byte more' => [-1, [], '2026-11-04 23:59:59'],
+    'inflating to scan_bytes' => [0, '2026-11-05 10:00:00', ['2026-11-04 11:00:00', '2026-11-04 10:00:00'], '2026-11-04 10:00:00'],
+    'inflating to a byte more' => [-1, '2026-11-05 10:00:00', [], '2026-11-04 23:59:59'],
+    'inflating to a byte more, after a record of the minutes past the period' => [-1, '2026-11-05 00:02:00', [], '2026-11-04 23:59:59'],
 ]);
 
 it('leaves the oldest day out while the oldest file is a damaged gzip file', function (): void {

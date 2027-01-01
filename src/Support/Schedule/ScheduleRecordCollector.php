@@ -46,6 +46,8 @@ final class ScheduleRecordCollector
 
     private readonly ?string $until;
 
+    private readonly ?string $earliest;
+
     /**
      * @param  list<string>  $tasks  The names of the tasks, as TaskName tells them.
      * @param  LogPeriod|null  $period  The days history counts; null counts none.
@@ -58,6 +60,7 @@ final class ScheduleRecordCollector
         $this->pending = array_flip($tasks);
         $this->from = $period?->start();
         $this->until = $period?->end();
+        $this->earliest = $period?->earliest();
 
         if ($period instanceof LogPeriod) {
             foreach ($tasks as $task) {
@@ -97,7 +100,7 @@ final class ScheduleRecordCollector
      */
     public function isDone(string $time): bool
     {
-        return $this->pending === [] && ($this->tallies === [] || $time < $this->from);
+        return $this->pending === [] && ($this->tallies === [] || $time < $this->earliest);
     }
 
     /**

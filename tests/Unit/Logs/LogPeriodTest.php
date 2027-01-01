@@ -42,6 +42,12 @@ it('reaches back over the whole log to the oldest day of the source, up to today
     'a source that tells no day' => [null, '2026-11-05 00:00:00'],
 ]);
 
+it('reaches five minutes past both of its ends for the records out of order', function (): void {
+    $period = LogPeriod::fromInput('2026-11-03', '2026-11-04');
+
+    expect([$period->earliest(), $period->latest()])->toBe(['2026-11-02 23:55:00', '2026-11-05 00:04:59']);
+});
+
 it('tells whether it stays within one day', function (string $from, string $until, bool $withinOneDay): void {
     expect(LogPeriod::fromInput($from, $until)->isWithinOneDay())->toBe($withinOneDay);
 })->with([

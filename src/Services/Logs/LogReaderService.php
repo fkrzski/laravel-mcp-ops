@@ -31,8 +31,9 @@ final readonly class LogReaderService
     /**
      * Hands the records of the period to onRecord newest first, read back from the cursor or from the end of the period, until onRecord stops the read.
      *
-     * Reading also ends at the first record older than the period, at the end of the oldest file, once scan_bytes of log were read, or at a gzipped file that inflates to more than scan_bytes.
-     * Each file is read back from the end of until, which a bisection finds, so the records newer than the period cost no scan_bytes.
+     * Records can be a few minutes out of order, so the read goes that far past both ends of the period and passes over what falls outside it.
+     * It also ends at the end of the oldest file, once scan_bytes of log were read, or at a gzipped file that inflates to more than scan_bytes.
+     * A bisection finds where to start in each file, so the records newer than that cost no scan_bytes.
      *
      * @template TFormat of LogFormatEnum
      *
@@ -113,8 +114,9 @@ final readonly class LogReaderService
         $before = $cursor?->before;
         $from = $period->start();
         $until = $period->end();
+        $earliest = $period->earliest();
         $scanned = 0;
-        $oldest = $until;
+        $readBackTo = $until;
 
         for ($index = $first, $count = count($files); $index < $count; $index++) {
             [$handle, $inode] = $this->open($source, $files[$index]);
@@ -124,7 +126,7 @@ final readonly class LogReaderService
                 $handle = $this->inflated($source, $files[$index], $handle);
 
                 if (! $handle instanceof SplTempFileObject) {
-                    return [null, $oldest];
+                    return [null, $readBackTo];
                 }
             }
 
@@ -135,24 +137,24 @@ final readonly class LogReaderService
                 throw new InvalidLogCursorException('The file the cursor points at is shorter than when the cursor was made. Start again without it.');
             }
 
-            foreach ($format->records($this->lines($handle, $before ?? $this->periodEnd($format, $handle, $size, $until))) as $offsets => $record) {
+            foreach ($format->records($this->lines($handle, $before ?? $this->readStart($format, $handle, $size, $period))) as $offsets => $record) {
                 [$start, $end] = $offsets;
                 $time = $record->day.' '.$record->time;
 
-                // Both kinds of file are chronological, so nothing older falls inside the period.
-                if ($time < $from) {
+                if ($time < $earliest) {
                     return [null, null];
                 }
 
                 $scanned += $end - $start;
-                $oldest = $time;
+                // Kept within the period, so it always can be the until of the next read.
+                $readBackTo = max($from, min($until, $time));
 
-                if ($time <= $until) {
+                if ($time >= $from && $time <= $until) {
                     yield [$inode, $start, $end] => $record;
                 }
 
                 if ($scanned >= $this->limits->scanBytes) {
-                    return [new LogCursor($inode, $start), $time];
+                    return [new LogCursor($inode, $start), $readBackTo];
                 }
             }
 
@@ -180,7 +182,23 @@ final readonly class LogReaderService
         throw new InvalidLogCursorException('The cursor points at a file outside this source and these days, or one rotated away since. Start again without it.');
     }
 
-    private function periodEnd(LogFormat $format, SplFileObject $handle, int $size, string $until): int
+    /**
+     * The offset to read the file back from: past the records that can hide one of the period behind them, which take half of scan_bytes at most, so that the read of a busy log gets into the period.
+     */
+    private function readStart(LogFormat $format, SplFileObject $handle, int $size, LogPeriod $period): int
+    {
+        $halfway = $this->endOf($format, $handle, $size, $period->end()) + intdiv($this->limits->scanBytes, 2);
+
+        return min(
+            $this->endOf($format, $handle, $size, $period->latest()),
+            $this->datedLine($format, $handle, min($halfway, $size))['start'] ?? $size,
+        );
+    }
+
+    /**
+     * The start of the first line later than the time, or the size of the file.
+     */
+    private function endOf(LogFormat $format, SplFileObject $handle, int $size, string $until): int
     {
         $low = 0;
         $high = $size;

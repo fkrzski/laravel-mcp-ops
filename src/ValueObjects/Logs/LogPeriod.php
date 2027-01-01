@@ -11,6 +11,9 @@ final readonly class LogPeriod
 {
     private const string TIME = 'Y-m-d H:i:s';
 
+    /** How far out of order the records of a log can be: Apache logs a request once it is answered but with the time it came in, and several processes can write to one log. */
+    private const int DISORDER_MINUTES = 5;
+
     /**
      * @param  CarbonImmutable  $from  The first second.
      * @param  CarbonImmutable  $until  The last second.
@@ -76,6 +79,22 @@ final readonly class LogPeriod
         return $this->until->format(self::TIME);
     }
 
+    /**
+     * The time past which nothing older can fall inside the period.
+     */
+    public function earliest(): string
+    {
+        return $this->clock($this->from)->subMinutes(self::DISORDER_MINUTES)->format(self::TIME);
+    }
+
+    /**
+     * The time past which nothing newer can hide a record of the period behind it.
+     */
+    public function latest(): string
+    {
+        return $this->clock($this->until)->addMinutes(self::DISORDER_MINUTES)->format(self::TIME);
+    }
+
     public function isWithinOneDay(): bool
     {
         return $this->from->isSameDay($this->until);
@@ -89,5 +108,13 @@ final readonly class LogPeriod
     public function metaUntil(): string
     {
         return $this->until->toDateString();
+    }
+
+    /**
+     * The time a clock shows, in a timezone that never turns it back: five minutes after 02:58 would be 02:03 in the night summer time ends.
+     */
+    private function clock(CarbonImmutable $time): CarbonImmutable
+    {
+        return $time->shiftTimezone('UTC');
     }
 }

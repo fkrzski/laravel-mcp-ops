@@ -232,13 +232,13 @@ it('tells a task apart whose name is a number', function (): void {
     expect(collectedRecords([recordedRun('2026-12-30 02:00:00', '2026')], task: '2026')->lastRun?->startedAt)->toBe('2026-12-30 02:00:00');
 });
 
-it('is done once every task was found and a record older than the period is read', function (): void {
+it('is done once every task was found and a record more than five minutes older than the period is read', function (): void {
     $collector = new ScheduleRecordCollector(['export', 'remind'], LogPeriod::fromInput('2026-12-29', '2026-12-30'), monologRecordService());
     $start = static fn (string $task): MonologRecordDto => new MonologRecordDto('2026-12-30', '02:00:00', Level::Info, [rtrim(scheduleRunRecord('2026-12-30 02:00:00', $task, 'started'), "\n")]);
 
     $collector->add($start('export'));
-    $afterOne = $collector->isDone('2026-12-28 23:59:59');
+    $afterOne = $collector->isDone('2026-12-28 23:54:59');
     $collector->add($start('remind'));
 
-    expect([$afterOne, $collector->isDone('2026-12-29 00:00:00'), $collector->isDone('2026-12-28 23:59:59')])->toBe([false, false, true]);
+    expect([$afterOne, $collector->isDone('2026-12-28 23:55:00'), $collector->isDone('2026-12-28 23:54:59')])->toBe([false, false, true]);
 });
