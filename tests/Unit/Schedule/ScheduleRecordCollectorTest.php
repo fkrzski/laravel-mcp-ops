@@ -179,6 +179,17 @@ describe('history', function (): void {
         expect([$history?->p50Ms, $history?->maxMs])->toBe([26, 51]);
     });
 
+    it('counts the runs that started and the skips within a period that has a time', function (): void {
+        $runs = collectedRecords([
+            recordedRun('2026-12-30 13:59:59', 'export'),
+            recordedRun('2026-12-30 14:00:00', 'export', 2_000),
+            scheduleRunRecord('2026-12-30 16:30:59', 'export', 'skipped', ['reason' => 'paused']),
+            scheduleRunRecord('2026-12-30 16:31:00', 'export', 'skipped', ['reason' => 'paused']),
+        ], LogPeriod::fromInput('2026-12-30 14:00', '2026-12-30 16:30'));
+
+        expect($runs->history)->toEqual(new RunHistoryDto(runs: 1, failed: 0, skipped: 1, unfinished: 0, p50Ms: 2_000, maxMs: 2_000, lastFailedAt: null));
+    });
+
     it('gives each end of a task in background to the newest start before it', function (): void {
         $end = ['startedAt' => null, 'ms' => null];
         $history = collectedHistory(

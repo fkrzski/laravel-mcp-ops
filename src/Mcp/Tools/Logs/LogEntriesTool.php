@@ -55,7 +55,7 @@ final class LogEntriesTool extends Tool
             'phrase' => ['string', 'min:2', 'max:200'],
             'limit' => ['integer', 'min:1', 'max:'.$this->limits->maxEntries],
             'cursor' => ['string', 'max:1000'],
-        ]);
+        ], LogPeriod::MESSAGES);
 
         $source = $sources->resolve($request->string('source', $sources->default()->name)->value());
 
@@ -94,9 +94,9 @@ final class LogEntriesTool extends Tool
                 ->description('Which log to read.')
                 ->default($sources->default()->name),
             'from' => $schema->string()
-                ->description('First day to read, Y-m-d. Defaults to until. meta.oldestDay tells the oldest day the log still holds.'),
+                ->description('Start of the period to read: '.LogPeriod::forms().'. Defaults to the start of the day of until. meta.oldestDay tells the oldest day the log still holds.'),
             'until' => $schema->string()
-                ->description('Last day to read, Y-m-d, counted whole. Defaults to today.'),
+                ->description('End of the period, in the same forms, reading all of the day, minute or second it names. Defaults to today.'),
             'level' => $schema->string()
                 ->enum($this->levels())
                 ->description('Lowest level to return, e.g. error also returns critical, alert and emergency. Only for the logs with levels: '.implode(', ', $sources->namesWithLevels()).'.'),
@@ -108,7 +108,7 @@ final class LogEntriesTool extends Tool
                 ->description('Most entries on one page. A page also ends early at about '.number_format($this->limits->pageCharacters).' characters, or after reading '.$this->limits->scanBudget().' of log.')
                 ->default($this->limits->defaultEntries),
             'cursor' => $schema->string()
-                ->description('nextCursor of the previous page, to read older entries with the same source and days.'),
+                ->description('nextCursor of the previous page, to read older entries with the same source, from and until.'),
         ];
     }
 

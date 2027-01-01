@@ -1,7 +1,7 @@
 {
     "name": "requests",
     "title": "Requests Tool",
-    "description": "Groups the requests the web server of this application answered over a period by the route that took them, from its access log: for each route and method, how many requests it got, how many ended in 2xx, 3xx, 4xx and 5xx and in each exact status from 400, how long they took at p50, p95 and the slowest, and how large their responses were at p50 and the largest. The requests no route takes come in two groups, below and from status 400. Start here to find slow routes and server errors, then read the errors of the same days with exceptions. It never returns the addresses, headers or query strings of the requests.",
+    "description": "Groups the requests the web server of this application answered over a period by the route that took them, from its access log: for each route and method, how many requests it got, how many ended in 2xx, 3xx, 4xx and 5xx and in each exact status from 400, how long they took at p50, p95 and the slowest, and how large their responses were at p50 and the largest. The requests no route takes come in two groups, below and from status 400. Start here to find slow routes and server errors, then read the errors of the same period with exceptions. It never returns the addresses, headers or query strings of the requests.",
     "inputSchema": {
         "properties": {
             "source": {
@@ -14,11 +14,11 @@
                 "type": "string"
             },
             "from": {
-                "description": "First day to count, Y-m-d. Defaults to until. meta.oldestDay tells the oldest day the log still holds.",
+                "description": "Start of the period to count: a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s, in UTC. Defaults to the start of the day of until. meta.oldestDay tells the oldest day the log still holds.",
                 "type": "string"
             },
             "until": {
-                "description": "Last day to count, Y-m-d, counted whole. Defaults to today.",
+                "description": "End of the period, in the same forms, counting all of the day, minute or second it names. Defaults to today. When meta.incomplete is true, pass meta.readBackTo here to read on.",
                 "type": "string"
             },
             "sort": {

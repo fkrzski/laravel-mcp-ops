@@ -55,7 +55,7 @@ final readonly class ScheduleService
     ) {}
 
     /**
-     * @param  LogPeriod|null  $period  The days history counts, in a source that holds the records of the run recorder; null counts none.
+     * @param  LogPeriod|null  $period  The period history counts, in a source that holds the records of the run recorder; null counts none.
      *
      * @throws InvalidLogConfigException
      * @throws UnreadableLogException

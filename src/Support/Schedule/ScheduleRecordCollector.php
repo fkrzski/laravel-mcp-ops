@@ -50,7 +50,7 @@ final class ScheduleRecordCollector
 
     /**
      * @param  list<string>  $tasks  The names of the tasks, as TaskName tells them.
-     * @param  LogPeriod|null  $period  The days history counts; null counts none.
+     * @param  LogPeriod|null  $period  The period history counts; null counts none.
      */
     public function __construct(
         private readonly array $tasks,

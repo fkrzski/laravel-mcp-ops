@@ -9,8 +9,8 @@ final readonly class ScheduleMetaDto
     /**
      * @param  string  $source  The source the runs were read from.
      * @param  string  $timezone  The one of every time in the answer, as the log writes it.
-     * @param  string|null  $from  The first day history counts, Y-m-d; null without a period.
-     * @param  string|null  $until  The last day history counts, Y-m-d; null without a period.
+     * @param  string|null  $from  Where history starts, Y-m-d or Y-m-d H:i:s as it was asked for; null without a period.
+     * @param  string|null  $until  Where history ends, Y-m-d or Y-m-d H:i:s; null without a period.
      * @param  string|null  $oldestDay  The day of the oldest entry the source still holds, so the oldest run the tool can see.
      * @param  list<string>  $masks  The built-in masks applied to the text.
      * @param  int  $customMasks  How many masks of the application's own were applied too.

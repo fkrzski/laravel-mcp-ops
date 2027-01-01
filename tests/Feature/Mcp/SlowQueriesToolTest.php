@@ -70,6 +70,7 @@ it('groups the days, order and number of groups asked for', function (string $se
         ->assertDontSee($dontSee);
 })->with([
     'a longer period' => ['see' => '"groups":[{"connection":"mysql","sql":"select * from `reports`","queries":1,"perDay":{"2026-12-20":1},"perHour":null', 'dontSee' => '"from":"2026-12-21"', 'from' => '2026-12-20'],
+    'a part of a day' => ['see' => '"queries":1,"perDay":{"2026-12-21":1},"perHour":{"10":1}', 'dontSee' => '`users`', 'from' => '2026-12-21 09:30', 'until' => '2026-12-21 10:00:00'],
     'an earlier day' => ['see' => '"until":"2026-12-20"', 'dontSee' => '`orders`', 'from' => '2026-12-20', 'until' => '2026-12-20'],
     'the most frequent first' => ['see' => '"groups":[{"connection":"mysql","sql":"select * from `orders`', 'dontSee' => '"groups":[{"connection":"mysql","sql":"select * from `reports`', 'from' => '2026-12-20', 'sort' => 'count'],
     'the slowest first' => ['see' => '"groups":[{"connection":"mysql","sql":"select * from `reports`', 'dontSee' => '"groups":[{"connection":"mysql","sql":"select * from `orders`', 'from' => '2026-12-20', 'sort' => 'p95'],
@@ -81,10 +82,12 @@ it('refuses what it cannot count', function (string $error, ?string $from = null
     OpsServer::tool(SlowQueriesTool::class, slowQueriesToolArguments($from, $until, $sort, $limit))->assertHasErrors([$error]);
 })->with([
     'a period that ends before it starts' => ['error' => 'The period cannot start after it ends.', 'from' => '2026-12-21', 'until' => '2026-12-20'],
-    'a day to come' => ['error' => 'The until field must be a date before or equal to today.', 'until' => '2026-12-22'],
-    'a first day to come' => ['error' => 'The from field must be a date before or equal to today.', 'from' => '2026-12-22'],
-    'a day in another format' => ['error' => 'The from field must match the format Y-m-d.', 'from' => '21.12.2026'],
-    'a last day in another format' => ['error' => 'The until field must match the format Y-m-d.', 'until' => '21.12.2026'],
+    'a time to come' => ['error' => 'The until field must be a date before or equal to now.', 'until' => '2026-12-21 12:00:01'],
+    'a time in another format' => ['error' => 'The from field must be a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s.', 'from' => '2026-12-21T09:00:00Z'],
+    'a day to come' => ['error' => 'The until field must be a date before or equal to now.', 'until' => '2026-12-22'],
+    'a first day to come' => ['error' => 'The from field must be a date before or equal to now.', 'from' => '2026-12-22'],
+    'a day in another format' => ['error' => 'The from field must be a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s.', 'from' => '21.12.2026'],
+    'a last day in another format' => ['error' => 'The until field must be a day, Y-m-d, or a time, Y-m-d H:i or Y-m-d H:i:s.', 'until' => '21.12.2026'],
     'an unknown order' => ['error' => 'The selected sort is invalid.', 'sort' => 'slowest'],
     'more groups than configured' => ['error' => 'The limit field must not be greater than 30.', 'limit' => 31],
     'no groups' => ['error' => 'The limit field must be at least 1.', 'limit' => 0],

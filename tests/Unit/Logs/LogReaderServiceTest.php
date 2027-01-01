@@ -92,18 +92,20 @@ function logRecordTimes(array $records): array
 }
 
 /**
- * A file with one record of the format at each time.
+ * A file with one record of the format at each time, gzipped when its name says so.
  *
  * @param  list<string>  $times  Oldest first, as they are appended.
  */
 function writeLogLines(string $directory, string $file, LogFormatEnum $format, array $times): void
 {
-    writeLogFile($directory, $file, array_map(static fn (string $time): string => match ($format) {
+    $lines = array_map(static fn (string $time): string => match ($format) {
         LogFormatEnum::Monolog => monologLogRecord($time, 'ERROR', 'Mail timed out'),
         LogFormatEnum::Console => "  {$time} App\\Jobs\\SendMailJob ........ 1s DONE\n",
         LogFormatEnum::Caddy => caddyLogLine($time),
         LogFormatEnum::Combined => combinedLogLine($time),
-    }, $times));
+    }, $times);
+
+    str_ends_with($file, '.gz') ? writeGzippedLogFile($directory, $file, $lines) : writeLogFile($directory, $file, $lines);
 }
 
 it('hands over the records of the period newest first, past a day without a file', function (): void {
@@ -235,6 +237,54 @@ it('reads the records up to five minutes out of order at both ends of the period
     expect(logRecordTimes(readLogRecords(new LogSource('worker', $format, $this->logDirectory.'/worker.log'))[0]))
         ->toBe(['2026-11-05 23:59:59', '2026-11-05 12:00:00', '2026-11-05 00:00:00']);
 })->with(LogFormatEnum::cases());
+
+it('reads the records up to five minutes out of order at both ends of a period that has a time', function (LogFormatEnum $format): void {
+    writeLogLines($this->logDirectory, 'worker.log', $format, [
+        '2026-11-05 13:54:59',
+        '2026-11-05 14:00:00',
+        '2026-11-05 13:55:00',
+        '2026-11-05 15:00:00',
+        '2026-11-05 16:35:59',
+        '2026-11-05 16:30:59',
+        '2026-11-05 16:36:00',
+    ]);
+
+    [$records, $read] = readLogRecords(new LogSource('worker', $format, $this->logDirectory.'/worker.log'), from: '2026-11-05 14:00', until: '2026-11-05 16:30');
+
+    expect(logRecordTimes($records))->toBe(['2026-11-05 16:30:59', '2026-11-05 15:00:00', '2026-11-05 14:00:00'])
+        ->and($read)->toEqual(new LogReadDto('worker', '2026-11-05 14:00:00', '2026-11-05 16:30:59', oldestDay: '2026-11-05', incomplete: false, readBackTo: null, next: null));
+})->with(LogFormatEnum::cases());
+
+it('reads a period across midnight from the files of each rotation', function (?LogRotationEnum $rotation, int $backups, string $older, string $newer): void {
+    $source = new LogSource('server', LogFormatEnum::Caddy, $this->logDirectory.'/server.log', $rotation, $backups);
+    writeLogLines($this->logDirectory, $older, LogFormatEnum::Caddy, ['2026-11-04 23:29:59', '2026-11-04 23:30:00', '2026-11-04 23:59:59']);
+    writeLogLines($this->logDirectory, $newer, LogFormatEnum::Caddy, ['2026-11-05 00:00:00', '2026-11-05 00:30:00', '2026-11-05 00:30:01']);
+
+    expect(logRecordTimes(readLogRecords($source, from: '2026-11-04 23:30', until: '2026-11-05 00:30:00')[0]))
+        ->toBe(['2026-11-05 00:30:00', '2026-11-05 00:00:00', '2026-11-04 23:59:59', '2026-11-04 23:30:00']);
+})->with([
+    'backups' => [null, 1, 'server.log.1', 'server.log'],
+    'gzipped backups' => [null, 1, 'server.log.1.gz', 'server.log'],
+    'daily files' => [LogRotationEnum::Daily, 0, 'server-2026-11-04.log.gz', 'server-2026-11-05.log'],
+    'rolls of Caddy' => [LogRotationEnum::Caddy, 0, 'server-2026-11-05T00-00-00.000-size.log.gz', 'server.log'],
+]);
+
+it('reads a day larger than scan_bytes to its start, each read going on from the time the one before got back to', function (): void {
+    $times = array_map(static fn (int $minute): string => sprintf('2026-11-05 %02d:%02d:00', intdiv($minute, 60), $minute % 60), range(0, 120, 2));
+    writeLogLines($this->logDirectory, 'horizon.log', LogFormatEnum::Console, $times);
+    $limits = logLimits(scanBytes: 1_000);
+    $until = '2026-11-05';
+    $read = [];
+
+    do {
+        [$records, $part] = readLogRecords($this->horizon, until: $until, limits: $limits);
+        $read = [...$read, ...logRecordTimes($records)];
+        $until = $part->readBackTo;
+    } while ($until !== null && count($read) < 200);
+
+    expect(array_values(array_unique($read)))->toBe(array_reverse($times))
+        ->and($until)->toBeNull();
+});
 
 it('spends half of scan_bytes at most on the minutes past the end of the period', function (): void {
     $lines = array_map(static fn (string $time): string => "  {$time} App\\Jobs\\SendMailJob ........ 1s DONE\n", [

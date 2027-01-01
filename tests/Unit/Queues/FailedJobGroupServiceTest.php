@@ -134,6 +134,17 @@ it('counts the jobs of a one-day period per hour, oldest first', function (): vo
     expect(groupFailedJobs()->groups[0]->perHour)->toBe(['09' => 1, '10' => 2]);
 });
 
+it('counts the jobs of a part of a day, each end whole', function (): void {
+    foreach (['2026-12-30 09:59:59', '2026-12-30 10:00:00', '2026-12-30 10:30:59.500', '2026-12-30 10:31:00'] as $failedAt) {
+        storeFailedJob($failedAt);
+    }
+
+    $result = groupFailedJobs(from: '2026-12-30 10:00', until: '2026-12-30 10:30');
+
+    expect($result->groups[0])->count->toBe(2)->perHour->toBe(['10' => 2])
+        ->and($result->meta)->from->toBe('2026-12-30 10:00:00')->until->toBe('2026-12-30 10:30:59');
+});
+
 it('counts the jobs of each queue, most first', function (): void {
     foreach (['mails', 'default', 'default', 'tenant-acme'] as $second => $queue) {
         storeFailedJob('2026-12-30 10:00:0'.$second, queue: $queue);

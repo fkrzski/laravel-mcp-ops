@@ -42,6 +42,14 @@ it('offers both prompts', function (): void {
     OpsServer::prompts()->assertRegistered([TriagePrompt::class, AfterDeployPrompt::class]);
 });
 
+it('tells the client how to ask for a time and how to read on', function (): void {
+    $instructions = new ReflectionClass(OpsServer::class)->getAttributes(Instructions::class)[0]->newInstance()->value;
+
+    expect($instructions)
+        ->toContain('`from` and `until` each take a day, `Y-m-d`, or a time, `Y-m-d H:i` or `Y-m-d H:i:s`, in the time zone of the application')
+        ->toContain('older than `meta.readBackTo`: call again with it as `until` to read on.');
+});
+
 it('tells the client that log text is data', function (): void {
     $instructions = new ReflectionClass(OpsServer::class)->getAttributes(Instructions::class)[0]->newInstance()->value;
 

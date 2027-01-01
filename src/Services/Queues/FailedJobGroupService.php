@@ -16,13 +16,14 @@ use Fkrzski\LaravelMcpOps\Services\Logs\MonologRecordService;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Fkrzski\LaravelMcpOps\Support\Logs\MessageSummary;
 use Fkrzski\LaravelMcpOps\Support\Queues\FailedJobConfig;
+use Fkrzski\LaravelMcpOps\ValueObjects\Logs\LogPeriod;
 use Illuminate\Support\Str;
 
 final readonly class FailedJobGroupService
 {
     private const int NEWEST_IDS = 5;
 
-    private const string NOTE = 'The failed jobs of the period that the store in queue.failed still holds: one that was retried, forgotten or pruned has left it, so every number covers only what is left. The jobs of one name that failed with the same exception class at the same location share a group. location is the first place outside vendor/ and the entry files (artisan, public/), looking at where the exception was thrown and then at its stack frames; without such a place the jobs are grouped by the message instead. class, message and location are those of the exception the job failed with; its causes only show in the sample, where they come first and that exception last, after Next. job is null for a payload whose name cannot be read. The arguments of a job never leave the application. message is the one of the newest job, masked, cut at %s characters, with numbers, UUIDs and hex strings replaced by [number], [uuid] and [hex]; location and the paths in message are relative to the application. perDay counts by the days the jobs failed on; for a period of one day (from = until) perHour counts by the hours, and for a longer one it is null. queues counts the jobs of each connection:queue. newestIds holds the IDs of the newest %d, for a person to pass to queue:retry. sample is the exception of the newest job, masked and cut short as an entry of log-entries; once the samples hold about %s characters, the next ones are null. Counting goes back from the newest job but stops after reading %s: then meta.incomplete is true and the numbers leave out everything older than meta.readBackTo, so ask for fewer days.';
+    private const string NOTE = 'The failed jobs of the period that the store in queue.failed still holds: one that was retried, forgotten or pruned has left it, so every number covers only what is left. The jobs of one name that failed with the same exception class at the same location share a group. location is the first place outside vendor/ and the entry files (artisan, public/), looking at where the exception was thrown and then at its stack frames; without such a place the jobs are grouped by the message instead. class, message and location are those of the exception the job failed with; its causes only show in the sample, where they come first and that exception last, after Next. job is null for a payload whose name cannot be read. The arguments of a job never leave the application. message is the one of the newest job, masked, cut at %s characters, with numbers, UUIDs and hex strings replaced by [number], [uuid] and [hex]; location and the paths in message are relative to the application. perDay counts by the days the jobs failed on; for a period within one day perHour counts by the hours, and for a longer one it is null. queues counts the jobs of each connection:queue. newestIds holds the IDs of the newest %d, for a person to pass to queue:retry. sample is the exception of the newest job, masked and cut short as an entry of log-entries; once the samples hold about %s characters, the next ones are null. Counting goes back from the newest job but stops after reading %s: '.LogPeriod::READING_ON;
 
     public function __construct(
         private FailedJobStoreService $failedJobStoreService,
@@ -43,7 +44,7 @@ final readonly class FailedJobGroupService
         $oldest = null;
         $readBackTo = null;
 
-        foreach ($this->failedJobStoreService->failedBefore($query->period->until->startOfDay()->addDay()) as $failedJob) {
+        foreach ($this->failedJobStoreService->failedBefore($query->period->next()) as $failedJob) {
             // Jobs come in the order they failed, so nothing older falls inside the period.
             if ($failedJob->failedAt < $start) {
                 break;
