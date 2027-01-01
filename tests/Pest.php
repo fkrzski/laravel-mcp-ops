@@ -103,6 +103,73 @@ function recordDeployFiles(string $table, string $column, array $names, ?string 
     DB::connection($connection)->table($table)->insert(array_map(static fn (string $name): array => [$column => $name, 'batch' => 1], $names));
 }
 
+/**
+ * An empty table for the failed jobs in a database in memory, as Laravel's migration makes it, and queue.failed pointing at it.
+ */
+function useFailedJobsTable(string $driver = 'database-uuids'): void
+{
+    config([
+        'database.connections.failed' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => ''],
+        'queue.failed' => ['driver' => $driver, 'database' => 'failed', 'table' => 'failed_jobs'],
+    ]);
+
+    Schema::connection('failed')->create('failed_jobs', static function (Blueprint $blueprint): void {
+        $blueprint->id();
+        $blueprint->string('uuid')->nullable()->unique();
+        $blueprint->text('connection');
+        $blueprint->text('queue');
+        $blueprint->longText('payload');
+        $blueprint->longText('exception');
+        $blueprint->timestamp('failed_at')->useCurrent();
+    });
+}
+
+/**
+ * A job that failed at this time, written to the store of queue.failed as the queue workers of Laravel write it.
+ *
+ * @param  string|null  $payload  In place of the one Laravel makes for the job.
+ */
+function storeFailedJob(string $failedAt, string $job = 'App\\Jobs\\SyncOrders', ?string $exception = null, string $queue = 'default', ?string $payload = null, ?string $uuid = null): void
+{
+    $uuid ??= (string) Str::uuid();
+    $payload ??= json_encode([
+        'uuid' => $uuid,
+        'displayName' => $job,
+        'job' => 'Illuminate\\Queue\\CallQueuedHandler@call',
+        'maxTries' => 3,
+        'failOnTimeout' => false,
+        'backoff' => null,
+        'data' => ['commandName' => $job, 'command' => 'O:19:"App\\Jobs\\SyncOrders":1:{s:5:"email";s:16:"jane@example.com";}'],
+    ], JSON_THROW_ON_ERROR);
+
+    $record = ['connection' => 'redis', 'queue' => $queue, 'payload' => $payload, 'exception' => $exception ?? printedException(), 'failed_at' => $failedAt];
+
+    if (config('queue.failed.driver') === 'file') {
+        $path = config()->string('queue.failed.path');
+        /** @var list<array<string, mixed>> $jobs */
+        $jobs = File::exists($path) ? File::json($path) : [];
+        File::put($path, json_encode([['id' => $uuid, ...$record, 'failed_at_timestamp' => CarbonImmutable::parse($failedAt)->getTimestamp()], ...$jobs], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
+
+        return;
+    }
+
+    DB::connection('failed')->table('failed_jobs')->insert(['uuid' => $uuid, ...$record]);
+}
+
+/**
+ * An exception as PHP prints it into the store of failed jobs.
+ *
+ * @param  string  $thrownAt  file:line
+ * @param  list<string>  $frames
+ * @param  string|null  $cause  Of printedException(), which PHP prints first.
+ */
+function printedException(string $class = 'RuntimeException', string $message = 'Orders timed out', string $thrownAt = '/app/app/Services/OrderClient.php:41', array $frames = [], ?string $cause = null): string
+{
+    $trace = array_map(static fn (int $index, string $frame): string => "#{$index} {$frame}\n", array_keys($frames), $frames);
+
+    return ($cause === null ? '' : $cause."\n\nNext ").$class.($message === '' ? '' : ': '.$message)." in {$thrownAt}\nStack trace:\n".implode('', $trace).'#'.count($frames).' {main}';
+}
+
 function logLimits(?int $pageCharacters = null, ?int $scanBytes = null, ?int $entryCharacters = null, ?int $lineCharacters = null, ?int $frameCharacters = null): LogLimits
 {
     $limits = app(LogLimits::class);

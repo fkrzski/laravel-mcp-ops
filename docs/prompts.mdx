@@ -12,7 +12,7 @@ as a command. Add them to your server next to the tools, or serve `OpsServer`, w
 
 1. the `warnings` of `health`,
 2. the errors of that day and the day before in `exceptions`, with their newest entries in `log-entries`,
-3. the failed jobs in `queues`,
+3. the jobs that failed on both days in `failed-jobs`, or in `queues` where the user does not see it,
 4. the tasks `schedule` marks `late` or `never_seen`.
 
 ## after-deploy

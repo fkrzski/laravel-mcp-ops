@@ -17,6 +17,7 @@ use Fkrzski\LaravelMcpOps\Mcp\Tools\Health\HealthTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Logs\ExceptionsTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Logs\LogEntriesTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Queries\SlowQueriesTool;
+use Fkrzski\LaravelMcpOps\Mcp\Tools\Queues\FailedJobsTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Queues\QueuesTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Requests\RequestsTool;
 use Fkrzski\LaravelMcpOps\Mcp\Tools\Schedule\ScheduleTool;
@@ -32,6 +33,7 @@ class AppServer extends Server
         QueuesTool::class,
         RequestsTool::class,
         SlowQueriesTool::class,
+        FailedJobsTool::class,
     ];
 
     protected array $prompts = [
@@ -78,6 +80,7 @@ Every tool is on by default. Switch one off to hide it from every user, whatever
     'queues' => false,
     'requests' => true,
     'slow-queries' => true,
+    'failed-jobs' => true,
 ],
 ```
 
@@ -89,7 +92,8 @@ after updating the package. A tool also stays hidden while what it reads is miss
 - `schedule` while `schedule.source` is not set,
 - `queues` without Horizon,
 - `requests` while no source is in the `caddy` or `combined` format,
-- `slow-queries` while `slow_queries.source` is not set.
+- `slow-queries` while `slow_queries.source` is not set,
+- `failed-jobs` while `queue.failed` names no [store it reads](/laravel-mcp-ops/failed-jobs#stores).
 
 ## Log sources
 
@@ -192,12 +196,12 @@ How much one answer may hold is set under `limits`, so you can fit it to the con
 | Key | Limits |
 | --- | --- |
 | `default_entries`, `max_entries` | The entries on a page of `log-entries`. |
-| `page_characters` | The text of a page of `log-entries`, of the samples of `exceptions` and of the exceptions of a page of failed jobs. |
-| `scan_bytes` | The log one call reads. A page of `log-entries` stops there, and `exceptions`, `schedule`, `requests` and `slow-queries` count only as far back as it lets them. A gzipped file that inflates to more is not read, and the read ends there. |
+| `page_characters` | The text of a page of `log-entries`, of the samples of `exceptions` and `failed-jobs` and of the exceptions of a page of failed jobs in `queues`. |
+| `scan_bytes` | The log one call reads. A page of `log-entries` stops there, and `exceptions`, `schedule`, `requests` and `slow-queries` count only as far back as it lets them, as does `failed-jobs` with the rows of its store. A gzipped file that inflates to more is not read, and the read ends there. |
 | `entry_characters` | One entry with its stack trace. |
-| `line_characters` | One line of an entry, the message of an `exceptions` group and the SQL of a `slow-queries` group. |
+| `line_characters` | One line of an entry, the message of an `exceptions` or `failed-jobs` group and the SQL of a `slow-queries` group. |
 | `frame_characters` | One stack frame. |
-| `default_groups`, `max_groups` | The groups of `exceptions` and of `slow-queries`. |
+| `default_groups`, `max_groups` | The groups of `exceptions`, `slow-queries` and `failed-jobs`. |
 | `default_jobs`, `max_jobs` | The failed jobs on a page of `queues`, and the jobs its metrics list. |
 | `default_routes`, `max_routes` | The groups of `requests`, one per route and method. |
 

@@ -66,7 +66,9 @@ final class TriagePrompt extends Prompt
                 : "Read the errors of {$dayBefore} and {$day} with `log-entries`, `from` {$dayBefore}, `until` {$day} and `level` `error`.";
         }
 
-        if ($this->toolAccess->sees(ToolEnum::Queues)) {
+        if ($this->toolAccess->sees(ToolEnum::FailedJobs)) {
+            $steps[] = "Call `failed-jobs` with `from` {$dayBefore} and `until` {$day}. It groups the jobs that failed on both days, the most frequent first, with how often each failed per day: look for the groups that grew on {$day} or that {$dayBefore} did not have.";
+        } elseif ($this->toolAccess->sees(ToolEnum::Queues)) {
             $steps[] = "Call `queues` with `view` `failed` and look for the jobs that failed on {$dayBefore} or {$day}.";
         }
 

@@ -21,7 +21,9 @@ use Fkrzski\LaravelMcpOps\Support\Health\HealthConfig;
 use Fkrzski\LaravelMcpOps\Support\Locations;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogSources;
+use Fkrzski\LaravelMcpOps\Support\Logs\MessageSummary;
 use Fkrzski\LaravelMcpOps\Support\Queries\SlowQueryConfig;
+use Fkrzski\LaravelMcpOps\Support\Queues\FailedJobConfig;
 use Fkrzski\LaravelMcpOps\Support\Queues\RedisHorizonHeartbeats;
 use Fkrzski\LaravelMcpOps\Support\Schedule\ScheduleConfig;
 use Fkrzski\LaravelMcpOps\ValueObjects\Health\DeployStep;
@@ -64,7 +66,7 @@ final class McpOpsServiceProvider extends ServiceProvider
             );
         });
 
-        $this->app->when([ExceptionGroupService::class, MonologRecordService::class, Locations::class, ScheduleRunRecorder::class])
+        $this->app->when([ExceptionGroupService::class, MonologRecordService::class, MessageSummary::class, Locations::class, ScheduleRunRecorder::class])
             ->needs('$basePath')
             ->give(static fn (Application $app): string => $app->basePath());
 
@@ -132,6 +134,8 @@ final class McpOpsServiceProvider extends ServiceProvider
         if (class_exists(Horizon::class)) {
             $this->app->bind(HorizonHeartbeats::class, RedisHorizonHeartbeats::class);
         }
+
+        $this->app->bind(FailedJobConfig::class, static fn (Application $app): FailedJobConfig => FailedJobConfig::fromConfig(self::config($app)->array('queue.failed', [])));
 
         $this->app->bind(SlowQueryConfig::class, static function (Application $app): SlowQueryConfig {
             $config = self::config($app);

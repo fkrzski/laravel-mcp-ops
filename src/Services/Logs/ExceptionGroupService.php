@@ -14,19 +14,10 @@ use Fkrzski\LaravelMcpOps\Enums\Logs\ExceptionSortEnum;
 use Fkrzski\LaravelMcpOps\Enums\Logs\ReadStepEnum;
 use Fkrzski\LaravelMcpOps\Exceptions\Logs\UnreadableLogException;
 use Fkrzski\LaravelMcpOps\Support\Logs\LogLimits;
-use Illuminate\Support\Str;
+use Fkrzski\LaravelMcpOps\Support\Logs\MessageSummary;
 
 final readonly class ExceptionGroupService
 {
-    /** @var array<string, string> */
-    private const array MARKERS = [
-        '~\b[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}\b~i' => '[uuid]',
-        // A digit and a letter, so neither a number nor a word.
-        '~\b(?=[a-f]*\d)(?=\d*[a-f])[\da-f]{8,}\b~i' => '[hex]',
-        // Whole, so v2 or 42S22 keep their digits.
-        '~(?<!\w)\d+(?:\.\d+)*+(?!\w)~' => '[number]',
-    ];
-
     private const string NOTE = "Errors of the period, at the level asked for and above. An entry logged with an exception is grouped by its class and its location: the first place outside vendor/ and the entry files (artisan, public/), looking at where it was thrown and then at its stack frames. An exception with no such place is grouped by its class and message, an entry without an exception by its message. Its causes ([previous exception]) only show in the sample. message is the one of the newest entry, masked, cut at %s characters, with numbers, UUIDs and hex strings replaced by [number], [uuid] and [hex]; location and the paths in message are relative to the application. perDay counts by the days of the log's own timestamps; for a period of one day (from = until) perHour counts by their hours, and for a longer one it is null. sample is the newest entry as log-entries returns it; once the samples hold about %s characters, the next ones are null, so read them with log-entries. Counting reads the whole period but stops after %s of log: then meta.incomplete is true and the numbers leave out everything older than meta.readBackTo, so ask for fewer days.";
 
     /**
@@ -47,15 +38,16 @@ final readonly class ExceptionGroupService
     {
         /** @var array<string, array{class: string|null, message: string, location: string|null, count: int, perDay: array<string, int>, perHour: array<string, int>, firstSeen: string, newest: MonologRecordDto}> $groups */
         $groups = [];
+        $summary = new MessageSummary($this->logRedactionService, $this->limits, $this->basePath);
 
-        $read = $this->logReaderService->read($query->source, $query->period, null, function (MonologRecordDto $record) use ($query, &$groups): ReadStepEnum {
+        $read = $this->logReaderService->read($query->source, $query->period, null, function (MonologRecordDto $record) use ($query, $summary, &$groups): ReadStepEnum {
             if (! $query->minimumLevel->includes($record->level)) {
                 return ReadStepEnum::Continue;
             }
 
             [$class, $message, $location] = $this->describe($record);
             // A location never equals a message, whose numbers are already markers.
-            $key = implode("\0", [$class, $location ?? $this->summary($message)]);
+            $key = implode("\0", [$class, $location ?? $summary->of($message)]);
             $time = $record->day.' '.$record->time;
             // Keyed by the hour alone, so a longer period, whose perHour is dropped, still holds at most 24.
             $hour = substr($record->time, 0, 2);
@@ -66,7 +58,7 @@ final readonly class ExceptionGroupService
                 $groups[$key]['perHour'][$hour] = ($groups[$key]['perHour'][$hour] ?? 0) + 1;
                 $groups[$key]['firstSeen'] = $time;
             } else {
-                $groups[$key] = ['class' => $class, 'message' => $this->summary($message), 'location' => $location, 'count' => 1, 'perDay' => [$record->day => 1], 'perHour' => [$hour => 1], 'firstSeen' => $time, 'newest' => $record];
+                $groups[$key] = ['class' => $class, 'message' => $summary->of($message), 'location' => $location, 'count' => 1, 'perDay' => [$record->day => 1], 'perHour' => [$hour => 1], 'firstSeen' => $time, 'newest' => $record];
             }
 
             return ReadStepEnum::Continue;
@@ -141,21 +133,6 @@ final readonly class ExceptionGroupService
             $exception->message,
             $exception->location === null ? null : $this->logRedactionService->redact($exception->location),
         ];
-    }
-
-    /**
-     * The message as the group shows it: masked first, so a marker never cuts a secret or an address short of its mask.
-     */
-    private function summary(string $message): string
-    {
-        $summary = Str::of($this->logRedactionService->redact($message))
-            ->replaceMatches('~(?<![\w./\\\\-])'.preg_quote($this->basePath, '~').'[\\\\/]~', '');
-
-        foreach (self::MARKERS as $pattern => $marker) {
-            $summary = $summary->replaceMatches($pattern, $marker);
-        }
-
-        return $summary->squish()->limit($this->limits->lineCharacters, '…')->value();
     }
 
     private function note(): string

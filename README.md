@@ -10,7 +10,7 @@
 [![Total Downloads](https://img.shields.io/packagist/dt/fkrzski/laravel-mcp-ops.svg?style=for-the-badge)](https://packagist.org/packages/fkrzski/laravel-mcp-ops)
 [![Tests](https://img.shields.io/github/actions/workflow/status/fkrzski/laravel-mcp-ops/tests.yml?branch=master&label=tests&style=for-the-badge)](https://github.com/fkrzski/laravel-mcp-ops/actions/workflows/tests.yml)
 
-Read-only diagnostic tools for a Laravel app, served over [Laravel MCP](https://github.com/laravel/mcp): an AI agent reads your logs and the errors in them, your scheduled tasks, the health of the app, its Horizon queues, the requests your web server answered and its slow queries, with secrets and personal data masked before the text leaves your server.
+Read-only diagnostic tools for a Laravel app, served over [Laravel MCP](https://github.com/laravel/mcp): an AI agent reads your logs and the errors in them, your scheduled tasks, the health of the app, its Horizon queues and failed jobs, the requests your web server answered and its slow queries, with secrets and personal data masked before the text leaves your server.
 
 It powers the production diagnostics of [Dead by Stats](https://deadbystats.eu).
 
@@ -19,6 +19,7 @@ It powers the production diagnostics of [Dead by Stats](https://deadbystats.eu).
 - `schedule` tells which scheduled tasks ran, failed, were skipped or went missing, and how often over a period.
 - `health` tells whether the app, its disk, cache stores, OPcache and queues are in order and the migrations of the last deploy ran, and warns about what is not.
 - `queues` reads the state of Horizon, its failed jobs and its metrics, never their arguments.
+- `failed-jobs` groups the jobs in Laravel's own store of failed jobs by job, exception and place, per day and per hour, with or without Horizon.
 - `requests` groups the access log of Caddy or FrankenPHP by route, with statuses, p50, p95 and slowest times.
 - `slow-queries` groups the slow queries the recorder logged by their SQL, with their total, p50, p95 and slowest times and where they ran.
 - `triage` and `after-deploy` prompts walk an agent through the tools in order.
@@ -63,6 +64,7 @@ Full documentation lives at **[docs.fkrzski.dev/laravel-mcp-ops](https://docs.fk
 - [Scheduled tasks](https://docs.fkrzski.dev/laravel-mcp-ops/schedule) — the recorder of scheduled runs, and how `schedule` tells late, failed and skipped tasks.
 - [Health](https://docs.fkrzski.dev/laravel-mcp-ops/health) — what `health` reads and the warnings it raises.
 - [Queues](https://docs.fkrzski.dev/laravel-mcp-ops/queues) — the views of `queues` over Horizon.
+- [Failed jobs](https://docs.fkrzski.dev/laravel-mcp-ops/failed-jobs) — how `failed-jobs` groups the jobs Laravel gave up on.
 - [Requests](https://docs.fkrzski.dev/laravel-mcp-ops/requests) — how `requests` groups an access log by route.
 - [Slow queries](https://docs.fkrzski.dev/laravel-mcp-ops/slow-queries) — the recorder of slow queries, what a record holds and how `slow-queries` groups the records.
 - [Prompts](https://docs.fkrzski.dev/laravel-mcp-ops/prompts) — `triage` and `after-deploy`.

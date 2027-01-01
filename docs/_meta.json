@@ -5,6 +5,7 @@
     "schedule",
     "health",
     "queues",
+    "failed-jobs",
     "requests",
     "slow-queries",
     "prompts",

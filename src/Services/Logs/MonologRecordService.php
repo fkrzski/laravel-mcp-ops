@@ -20,6 +20,14 @@ final readonly class MonologRecordService
     /** The class, the message up to the last " at file:line)", the file and the line, as monolog describes an exception. */
     private const string DESCRIPTION = '~^\[object\] \((\S+?)\(code: [^)]*\): (.*) at ([^\n]+):(\d+)\)~s';
 
+    /** The class, the message up to the last " in file:line", the file and the line, as PHP prints an exception; one without a message has no colon. */
+    private const string PRINTED = '~^(\S+?)(?:: (.*))? in ([^\n]+):(\d+)$~sD';
+
+    /** What PHP prints between a cause and the exception it led to. */
+    private const string PRINTED_NEXT = "{main}\n\nNext ";
+
+    private const string PRINTED_TRACE = "\nStack trace:\n";
+
     /** A frame names the file and line of its call, unless PHP made the call itself. */
     private const string FRAME = '~^#(?<index>\d+) (?<frame>(?:(?<file>.+?)\((?<line>\d+)\): )?.*)$~';
 
@@ -83,6 +91,30 @@ final readonly class MonologRecordService
         return $this->described($exceptions[0], $causes);
     }
 
+    /**
+     * The exception thrown last of one PHP printed, as a store of failed jobs holds it: PHP prints its causes before it, and they are left out.
+     */
+    public function printedException(string $text): ?MonologExceptionDto
+    {
+        $exception = Str::afterLast($text, self::PRINTED_NEXT);
+
+        if (preg_match(self::PRINTED, Str::beforeLast($exception, self::PRINTED_TRACE), $thrown) !== 1) {
+            return null;
+        }
+
+        $thrownAt = $this->path($thrown[3]).':'.$thrown[4];
+        $frames = $this->frames(Str::afterLast($exception, self::PRINTED_TRACE));
+
+        return new MonologExceptionDto(
+            class: $thrown[1],
+            message: $thrown[2],
+            thrownAt: $thrownAt,
+            frames: $frames,
+            location: $this->location($thrownAt, $frames),
+            causes: [],
+        );
+    }
+
     public function shorten(MonologRecordDto $record): LogEntryDto
     {
         return new LogEntryDto($record->day.' '.$record->time, strtolower($record->level->getName()), $this->shortened($record->lines));
@@ -109,22 +141,42 @@ final readonly class MonologRecordService
         }
 
         $thrownAt = $this->path($thrown[3]).':'.$thrown[4];
-        $frames = [];
-
-        foreach (explode("\n", Str::after($exception, "\n[stacktrace]\n")) as $line) {
-            if (preg_match(self::FRAME, $line, $frame, PREG_UNMATCHED_AS_NULL) === 1 && $frame['file'] !== null) {
-                $frames[] = $this->path($frame['file']).':'.$frame['line'];
-            }
-        }
+        $frames = $this->frames(Str::after($exception, "\n[stacktrace]\n"));
 
         return new MonologExceptionDto(
             class: $this->unescape($thrown[1]),
             message: $this->unescape($thrown[2]),
             thrownAt: $thrownAt,
             frames: $frames,
-            location: new Locations($this->basePath)->first([$thrownAt, ...$frames]),
+            location: $this->location($thrownAt, $frames),
             causes: $causes,
         );
+    }
+
+    /**
+     * The file:line of each frame of a stack trace that names one.
+     *
+     * @return list<string>
+     */
+    private function frames(string $trace): array
+    {
+        $frames = [];
+
+        foreach (explode("\n", $trace) as $line) {
+            if (preg_match(self::FRAME, $line, $frame, PREG_UNMATCHED_AS_NULL) === 1 && $frame['file'] !== null) {
+                $frames[] = $this->path($frame['file']).':'.$frame['line'];
+            }
+        }
+
+        return $frames;
+    }
+
+    /**
+     * @param  list<string>  $frames
+     */
+    private function location(string $thrownAt, array $frames): ?string
+    {
+        return new Locations($this->basePath)->first([$thrownAt, ...$frames]);
     }
 
     /**

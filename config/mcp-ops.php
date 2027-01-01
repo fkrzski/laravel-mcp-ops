@@ -39,6 +39,8 @@ return [
         'requests' => true,
         // Needs slow_queries.source.
         'slow-queries' => true,
+        // Needs queue.failed with a database driver or the file one.
+        'failed-jobs' => true,
     ],
 
     /*
@@ -248,18 +250,18 @@ return [
     'limits' => [
         'default_entries' => 20,
         'max_entries' => 50,
-        // The text of a page of log entries, of the samples of the exceptions tool and of the exceptions of failed jobs.
+        // The text of a page of log entries, of the samples of the exceptions and failed-jobs tools and of the exceptions of the queues tool.
         'page_characters' => 40_000,
         // A level or phrase that rarely matches would otherwise read a whole file of several GB in one call.
-        // The exceptions, requests and slow-queries tools read the whole period, so they count only as far back as this lets them.
+        // The exceptions, requests, slow-queries and failed-jobs tools read the whole period, so they count only as far back as this lets them.
         'scan_bytes' => 128 * 1024 * 1024,
         // One entry with its stack trace.
         'entry_characters' => 8_000,
-        // One line of an entry, the message of an exceptions group and the SQL of a slow-queries group.
+        // One line of an entry, the message of an exceptions or failed-jobs group and the SQL of a slow-queries group.
         'line_characters' => 2_000,
         // One stack frame.
         'frame_characters' => 300,
-        // Groups of the exceptions and slow-queries tools.
+        // Groups of the exceptions, slow-queries and failed-jobs tools.
         'default_groups' => 10,
         'max_groups' => 30,
         // Failed jobs on a page of the queues tool, and the jobs its metrics list.

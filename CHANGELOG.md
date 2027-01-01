@@ -11,9 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `ScheduleRunRecorder` logs each run of a scheduled task as `info` records `Scheduled task` with its state, start and time, and each skip with its reason, to `storage/logs/schedule-runs.log` or to the `channel` named. It stays off until `mcp-ops.schedule.record` turns it on, and `php artisan about` shows where it writes ([#34](https://github.com/fkrzski/laravel-mcp-ops/issues/34)).
 - `schedule` (`ScheduleTool`) reads those records when `mcp-ops.schedule.source` names a `monolog` source: `lastSkip` tells when and why a task was skipped, and `from` and `until` sum up its runs in `history`. A task with a `when()` or `skip()` can then be `late` too ([#34](https://github.com/fkrzski/laravel-mcp-ops/issues/34)).
+- `failed-jobs` (`FailedJobsTool`) groups the failed jobs in the store of `queue.failed` over a period by job, exception class and location, with or without Horizon and never with their arguments. It is on by default for the `database`, `database-uuids` and `file` drivers, and `tools.failed-jobs` turns it off ([#33](https://github.com/fkrzski/laravel-mcp-ops/issues/33)).
 
 ### Changed
 
+- `triage` calls `failed-jobs` when the user sees it, and `queues` otherwise. A server with a tool list of its own needs `FailedJobsTool` in it, as the prompt names the tool either way ([#33](https://github.com/fkrzski/laravel-mcp-ops/issues/33)).
 - `schedule` answers `lastSkip`, `history`, `meta.from` and `meta.until` with `null` while its source holds the output of `schedule:run` ([#34](https://github.com/fkrzski/laravel-mcp-ops/issues/34)).
 - **BC break.** `ScheduleConfig`, `ScheduleService`, `ScheduleTool`, `SlowQueryRecorder`, `ScheduledTaskDto` and `ScheduleMetaDto` take other constructor arguments. Code that builds one itself rather than through the container must pass them ([#34](https://github.com/fkrzski/laravel-mcp-ops/issues/34)).
 
