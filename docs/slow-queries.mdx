@@ -76,8 +76,8 @@ them one by one, from `slow-queries`, or from a shared file with `level` `warnin
 
 ## Groups
 
-`slow-queries` groups the records of a period by their connection and SQL, the way `requests` groups the
-requests by route:
+`slow-queries` groups the records of a [period](/laravel-mcp-ops/logs#periods) by their connection and SQL,
+the way `requests` groups the requests by route:
 
 ```json
 {
@@ -103,11 +103,11 @@ requests by route:
   fast the other runs of the same SQL were.
 - `locations` and `origins` list the five that ran the most queries of the group, with their counts. A
   query without one only counts in `queries`.
-- `perHour` counts a period of one day per hour, and is `null` for a longer one.
+- `perHour` counts a period within one day per hour, and is `null` for a longer one.
 - `sort` puts first the groups whose queries took the most time together (`total`, the default), the
   most frequent (`count`) or the slowest (`p95`): a query of 1.2 s run 400 times weighs more than one of
   9 s run once.
 
 `sql`, `location` and `origin` go through the [masks](/laravel-mcp-ops/masking) like all log text, and
 `sql` is cut at `line_characters`. Counting reads the whole period, so it stops after `scan_bytes` of log,
-and `meta.incomplete` and `meta.readBackTo` then tell how far back it got.
+and you can [read on](/laravel-mcp-ops/logs#reading-on) from `meta.readBackTo`.

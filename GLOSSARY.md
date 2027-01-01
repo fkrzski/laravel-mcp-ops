@@ -16,7 +16,7 @@ The shape of the lines of a log source: monolog, console, caddy or combined.
 _Avoid_: type, driver
 
 **Period**:
-The whole days, from a first to a last one, that a read of a log source covers; without a first day it reaches back to the oldest day.
+The time a read covers, from a first to a last day, minute or second, each of them whole.
 _Avoid_: range, window
 
 **Oldest day**:
