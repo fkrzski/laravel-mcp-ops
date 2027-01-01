@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Services\Logs;
 
-use Carbon\CarbonImmutable;
 use Closure;
 use Fkrzski\LaravelMcpOps\Contracts\Logs\LogFormat;
 use Fkrzski\LaravelMcpOps\Dto\Logs\ConsoleLineDto;
@@ -38,17 +37,17 @@ final readonly class LogReaderService
      * @template TFormat of LogFormatEnum
      *
      * @param  LogSource<TFormat>  $source
+     * @param  LogPeriod|null  $period  Null reads the whole log.
      * @param  Closure((TFormat is LogFormatEnum::Monolog ? MonologRecordDto : (TFormat is LogFormatEnum::Console ? ConsoleLineDto : (TFormat is LogFormatEnum::Caddy|LogFormatEnum::Combined ? HandledRequestDto : never)))): ReadStepEnum  $onRecord
      *
      * @throws InvalidLogCursorException
      * @throws UnreadableLogException
      */
-    public function read(LogSource $source, LogPeriod $period, ?LogCursor $cursor, Closure $onRecord): LogReadDto
+    public function read(LogSource $source, ?LogPeriod $period, ?LogCursor $cursor, Closure $onRecord): LogReadDto
     {
         $oldestDay = $this->oldestDay($source);
-        $until = $period->until;
-        $from = $period->from ?? ($oldestDay === null ? $until : CarbonImmutable::parse($oldestDay));
-        $records = $this->records($source, $from, $until, $cursor);
+        $period ??= LogPeriod::wholeLog($oldestDay);
+        $records = $this->records($source, $period, $cursor);
         $stoppedAt = null;
 
         foreach ($records as $position => $record) {
@@ -65,7 +64,7 @@ final readonly class LogReaderService
         // A read that onRecord stopped never ran out of scan_bytes.
         [$next, $readBackTo] = $stoppedAt instanceof LogCursor ? [$stoppedAt, null] : $records->getReturn();
 
-        return new LogReadDto($source->name, $from->toDateString(), $until->toDateString(), $oldestDay, $readBackTo !== null, $readBackTo, $next);
+        return new LogReadDto($source->name, $period->metaFrom(), $period->metaUntil(), $oldestDay, $readBackTo !== null, $readBackTo, $next);
     }
 
     /**
@@ -90,32 +89,32 @@ final readonly class LogReaderService
             $handle->fwrite($start);
         }
 
-        return $this->datedLine($source->logFormat(), $handle, 0)['day'] ?? null;
+        $line = $this->datedLine($source->logFormat(), $handle, 0);
+
+        return $line === null ? null : substr($line['time'], 0, 10);
     }
 
     /**
-     * Newest first, the records of the days from until until, each keyed by the inode of its file and the byte offsets its lines start and end at.
+     * Newest first, the records of the period, each keyed by the inode of its file and the byte offsets its lines start and end at.
      *
      * @template TFormat of LogFormatEnum
      *
      * @param  LogSource<TFormat>  $source
-     * @param  CarbonImmutable  $from  The start of a day.
-     * @param  CarbonImmutable  $until  The start of a day, read whole.
      * @return Generator<array{int, int, int}, (TFormat is LogFormatEnum::Monolog ? MonologRecordDto : (TFormat is LogFormatEnum::Console ? ConsoleLineDto : (TFormat is LogFormatEnum::Caddy|LogFormatEnum::Combined ? HandledRequestDto : never))), mixed, array{LogCursor|null, string|null}> It returns where to read on, if anywhere, and how far back it read once it stopped early, both null otherwise.
      *
      * @throws InvalidLogCursorException
      * @throws UnreadableLogException
      */
-    private function records(LogSource $source, CarbonImmutable $from, CarbonImmutable $until, ?LogCursor $cursor): Generator
+    private function records(LogSource $source, LogPeriod $period, ?LogCursor $cursor): Generator
     {
         $format = $source->logFormat();
-        $files = $source->periodFiles($from, $until);
+        $files = $source->periodFiles($period->from, $period->until);
         $first = $cursor instanceof LogCursor ? $this->cursorFile($source, $files, $cursor->inode) : 0;
         $before = $cursor?->before;
-        $fromDay = $from->toDateString();
-        $untilDay = $until->toDateString();
+        $from = $period->start();
+        $until = $period->end();
         $scanned = 0;
-        $oldest = null;
+        $oldest = $until;
 
         for ($index = $first, $count = count($files); $index < $count; $index++) {
             [$handle, $inode] = $this->open($source, $files[$index]);
@@ -125,7 +124,7 @@ final readonly class LogReaderService
                 $handle = $this->inflated($source, $files[$index], $handle);
 
                 if (! $handle instanceof SplTempFileObject) {
-                    return [null, $oldest === null ? $untilDay.' 23:59:59' : $oldest->day.' '.$oldest->time];
+                    return [null, $oldest];
                 }
             }
 
@@ -136,23 +135,24 @@ final readonly class LogReaderService
                 throw new InvalidLogCursorException('The file the cursor points at is shorter than when the cursor was made. Start again without it.');
             }
 
-            foreach ($format->records($this->lines($handle, $before ?? $this->periodEnd($format, $handle, $size, $untilDay))) as $offsets => $record) {
+            foreach ($format->records($this->lines($handle, $before ?? $this->periodEnd($format, $handle, $size, $until))) as $offsets => $record) {
                 [$start, $end] = $offsets;
+                $time = $record->day.' '.$record->time;
 
                 // Both kinds of file are chronological, so nothing older falls inside the period.
-                if ($record->day < $fromDay) {
+                if ($time < $from) {
                     return [null, null];
                 }
 
                 $scanned += $end - $start;
-                $oldest = $record;
+                $oldest = $time;
 
-                if ($record->day <= $untilDay) {
+                if ($time <= $until) {
                     yield [$inode, $start, $end] => $record;
                 }
 
                 if ($scanned >= $this->limits->scanBytes) {
-                    return [new LogCursor($inode, $start), $record->day.' '.$record->time];
+                    return [new LogCursor($inode, $start), $time];
                 }
             }
 
@@ -180,7 +180,7 @@ final readonly class LogReaderService
         throw new InvalidLogCursorException('The cursor points at a file outside this source and these days, or one rotated away since. Start again without it.');
     }
 
-    private function periodEnd(LogFormat $format, SplFileObject $handle, int $size, string $untilDay): int
+    private function periodEnd(LogFormat $format, SplFileObject $handle, int $size, string $until): int
     {
         $low = 0;
         $high = $size;
@@ -189,7 +189,7 @@ final readonly class LogReaderService
             $middle = intdiv($low + $high, 2);
             $line = $this->datedLine($format, $handle, $middle);
 
-            if ($line === null || $line['day'] > $untilDay) {
+            if ($line === null || $line['time'] > $until) {
                 $high = $middle;
             } else {
                 // No dated line starts right after the first offset that finds the later line, so a step a byte past it finds the same line.
@@ -201,9 +201,9 @@ final readonly class LogReaderService
     }
 
     /**
-     * The first line that tells its day and starts at the offset or after it.
+     * The first line that tells its time and starts at the offset or after it.
      *
-     * @return array{start: int, day: string}|null
+     * @return array{start: int, time: string}|null
      */
     private function datedLine(LogFormat $format, SplFileObject $handle, int $offset): ?array
     {
@@ -217,10 +217,10 @@ final readonly class LogReaderService
         while (! $handle->eof()) {
             $start = (int) $handle->ftell();
             $line = $handle->fgets();
-            $day = $format->day($line);
+            $time = $format->time($line);
 
-            if ($day !== null) {
-                return ['start' => $start, 'day' => $day];
+            if ($time !== null) {
+                return ['start' => $start, 'time' => $time];
             }
         }
 

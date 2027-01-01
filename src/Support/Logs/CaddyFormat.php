@@ -18,9 +18,11 @@ final readonly class CaddyFormat implements LogFormat
     /** The access logger of Caddy, or one of the loggers a log directive names under it, such as http.log.access.log0. */
     private const string LOGGER = '~^http\.log\.access(?:\.|$)~';
 
-    public function day(string $line): ?string
+    public function time(string $line): ?string
     {
-        return $this->handledRequest($line)?->day;
+        $handled = $this->handledRequest($line);
+
+        return $handled instanceof HandledRequestDto ? $handled->day.' '.$handled->time : null;
     }
 
     public function records(iterable $lines): Generator

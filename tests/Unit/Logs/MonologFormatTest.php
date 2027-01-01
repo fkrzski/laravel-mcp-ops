@@ -9,7 +9,7 @@ use Monolog\Level;
 mutates(MonologFormat::class);
 
 it('reads the day, time and level of the record a header starts', function (string $line, string $day, string $time, Level $level): void {
-    expect(new MonologFormat()->day($line))->toBe($day)
+    expect(new MonologFormat()->time($line))->toBe($day.' '.$time)
         ->and(logFormatRecords(new MonologFormat, [$line]))->toEqual([[[0, strlen($line) + 1], new MonologRecordDto($day, $time, $level, [$line])]]);
 })->with([
     'a time after a space' => ['[2026-11-05 10:00:00] production.ERROR: Mail timed out', '2026-11-05', '10:00:00', Level::Error],
@@ -17,7 +17,7 @@ it('reads the day, time and level of the record a header starts', function (stri
 ]);
 
 it('starts no record with any other line', function (string $line): void {
-    expect(new MonologFormat()->day($line))->toBeNull()
+    expect(new MonologFormat()->time($line))->toBeNull()
         ->and(logFormatRecords(new MonologFormat, [$line]))->toBeEmpty();
 })->with([
     'a stack frame' => ['#0 /app/app/Jobs/FooJob.php(12): App\\Jobs\\FooJob->handle()'],

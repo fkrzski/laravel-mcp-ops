@@ -48,12 +48,12 @@ function readLogRecords(
     ?LogLimits $limits = null,
     ?int $stopBefore = null,
     ?int $stopAfter = null,
-    ?LogPeriod $period = null,
+    bool $wholeLog = false,
 ): array {
     $records = [];
 
     $limits ??= logLimits();
-    $read = new LogReaderService($limits)->read($source, $period ?? LogPeriod::fromInput($from, $until ?? $from), $cursor, function (MonologRecordDto|ConsoleLineDto|HandledRequestDto $record) use (&$records, $stopBefore, $stopAfter): ReadStepEnum {
+    $read = new LogReaderService($limits)->read($source, $wholeLog ? null : LogPeriod::fromInput($from, $until ?? $from), $cursor, function (MonologRecordDto|ConsoleLineDto|HandledRequestDto $record) use (&$records, $stopBefore, $stopAfter): ReadStepEnum {
         if (count($records) + 1 === $stopBefore) {
             return ReadStepEnum::StopBefore;
         }
@@ -551,7 +551,7 @@ it('reads every day the source still holds over the whole log', function (): voi
     writeLogFile($this->logDirectory, 'laravel-2026-11-02.log', [monologLogRecord('2026-11-02 10:00:00', 'ERROR', 'Mail timed out')]);
     writeLogFile($this->logDirectory, 'laravel-2026-11-05.log', [monologLogRecord('2026-11-05 10:00:00', 'ERROR', 'Mail timed out')]);
 
-    [$records, $read] = readLogRecords($this->laravel, period: LogPeriod::wholeLog());
+    [$records, $read] = readLogRecords($this->laravel, wholeLog: true);
 
     expect(logRecordTimes($records))->toBe(['2026-11-05 10:00:00', '2026-11-02 10:00:00'])
         ->and([$read->from, $read->until])->toBe(['2026-11-02', '2026-11-05']);
@@ -560,7 +560,7 @@ it('reads every day the source still holds over the whole log', function (): voi
 it('reads today alone over the whole log while the source tells no time', function (): void {
     writeLogFile($this->logDirectory, 'horizon.log', ["   INFO  Horizon started successfully.\n"]);
 
-    expect(readLogRecords($this->horizon, period: LogPeriod::wholeLog())[1])
+    expect(readLogRecords($this->horizon, wholeLog: true)[1])
         ->toEqual(new LogReadDto('horizon', '2026-11-05', '2026-11-05', oldestDay: null, incomplete: false, readBackTo: null, next: null));
 });
 

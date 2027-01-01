@@ -90,7 +90,7 @@ final readonly class QueryGroupService
             return ReadStepEnum::Continue;
         });
 
-        $oneDay = $read->from === $read->until;
+        $oneDay = $query->period->isWithinOneDay();
         $result = array_map(fn (array $group): QueryGroupDto => $this->group($group, $oneDay), $groups);
 
         // Records come newest first, so the groups already are in the order of their newest query; usort() is stable.

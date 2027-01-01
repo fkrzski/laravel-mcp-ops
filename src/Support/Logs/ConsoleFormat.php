@@ -17,9 +17,9 @@ final readonly class ConsoleFormat implements LogFormat
 {
     private const string TIME = '~^\s*(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})\s~';
 
-    public function day(string $line): ?string
+    public function time(string $line): ?string
     {
-        return preg_match(self::TIME, $line, $time) === 1 ? $time[1] : null;
+        return preg_match(self::TIME, $line, $time) === 1 ? $time[1].' '.$time[2] : null;
     }
 
     public function records(iterable $lines): Generator

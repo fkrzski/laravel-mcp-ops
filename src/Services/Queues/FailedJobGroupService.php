@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Fkrzski\LaravelMcpOps\Services\Queues;
 
-use Carbon\CarbonImmutable;
 use Fkrzski\LaravelMcpOps\Dto\Logs\MonologExceptionDto;
 use Fkrzski\LaravelMcpOps\Dto\Queues\FailedJobGroupDto;
 use Fkrzski\LaravelMcpOps\Dto\Queues\FailedJobGroupsDto;
@@ -39,14 +38,12 @@ final readonly class FailedJobGroupService
         /** @var array<string, array{job: string|null, class: string|null, message: string, location: string|null, count: int, perDay: array<string, int>, perHour: array<string, int>, firstSeen: string, queues: array<string, int>, ids: list<string>, newest: StoredFailedJobDto}> $groups */
         $groups = [];
         $oldestDay = $this->failedJobStoreService->oldestDay();
-        $until = $query->period->until;
-        $from = $query->period->from ?? ($oldestDay === null ? $until : CarbonImmutable::parse($oldestDay));
-        $start = $from->format('Y-m-d H:i:s');
+        $start = $query->period->start();
         $scanned = 0;
         $oldest = null;
         $readBackTo = null;
 
-        foreach ($this->failedJobStoreService->failedBefore($until->addDay()) as $failedJob) {
+        foreach ($this->failedJobStoreService->failedBefore($query->period->until->startOfDay()->addDay()) as $failedJob) {
             // Jobs come in the order they failed, so nothing older falls inside the period.
             if ($failedJob->failedAt < $start) {
                 break;
@@ -93,7 +90,7 @@ final readonly class FailedJobGroupService
 
         $result = [];
         $characters = 0;
-        $oneDay = $from->isSameDay($until);
+        $oneDay = $query->period->isWithinOneDay();
 
         foreach (array_slice($groups, 0, $query->limit) as $group) {
             $sample = $this->monologRecordService->shortenException($group['newest']->exception);
@@ -128,8 +125,8 @@ final readonly class FailedJobGroupService
             meta: new FailedJobPeriodMetaDto(
                 ...$this->logRedactionService->maskMeta(),
                 driver: $this->config->driver,
-                from: $from->toDateString(),
-                until: $until->toDateString(),
+                from: $query->period->metaFrom(),
+                until: $query->period->metaUntil(),
                 oldestDay: $oldestDay,
                 incomplete: $readBackTo !== null,
                 readBackTo: $readBackTo,

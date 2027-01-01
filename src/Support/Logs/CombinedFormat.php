@@ -27,9 +27,11 @@ final readonly class CombinedFormat implements LogFormat
      */
     public function __construct(private ?DurationUnitEnum $durationUnit = null) {}
 
-    public function day(string $line): ?string
+    public function time(string $line): ?string
     {
-        return $this->handledRequest($line)?->day;
+        $handled = $this->handledRequest($line);
+
+        return $handled instanceof HandledRequestDto ? $handled->day.' '.$handled->time : null;
     }
 
     public function records(iterable $lines): Generator

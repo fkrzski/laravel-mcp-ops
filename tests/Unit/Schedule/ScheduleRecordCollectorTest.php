@@ -33,7 +33,7 @@ function collectedRecords(array $records, ?LogPeriod $period = null, string $tas
     foreach (array_reverse(explode("\n", rtrim(implode('', $records), "\n"))) as $line) {
         $collector->add(new MonologRecordDto(substr($line, 1, 10), substr($line, 12, 8), Level::Info, [$line]));
 
-        if ($collector->isDone(substr($line, 1, 10))) {
+        if ($collector->isDone(substr($line, 1, 19))) {
             break;
         }
     }
@@ -179,15 +179,6 @@ describe('history', function (): void {
         expect([$history?->p50Ms, $history?->maxMs])->toBe([26, 51]);
     });
 
-    it('counts the whole log for a period without a start', function (): void {
-        $runs = collectedRecords([
-            recordedRun('2026-12-01 02:00:00', 'export'),
-            recordedRun('2026-12-30 02:00:00', 'export'),
-        ], LogPeriod::wholeLog());
-
-        expect($runs->history?->runs)->toBe(2);
-    });
-
     it('gives each end of a task in background to the newest start before it', function (): void {
         $end = ['startedAt' => null, 'ms' => null];
         $history = collectedHistory(
@@ -241,13 +232,13 @@ it('tells a task apart whose name is a number', function (): void {
     expect(collectedRecords([recordedRun('2026-12-30 02:00:00', '2026')], task: '2026')->lastRun?->startedAt)->toBe('2026-12-30 02:00:00');
 });
 
-it('is done once every task was found and a day before the period is read', function (): void {
+it('is done once every task was found and a record older than the period is read', function (): void {
     $collector = new ScheduleRecordCollector(['export', 'remind'], LogPeriod::fromInput('2026-12-29', '2026-12-30'), monologRecordService());
     $start = static fn (string $task): MonologRecordDto => new MonologRecordDto('2026-12-30', '02:00:00', Level::Info, [rtrim(scheduleRunRecord('2026-12-30 02:00:00', $task, 'started'), "\n")]);
 
     $collector->add($start('export'));
-    $afterOne = $collector->isDone('2026-12-28');
+    $afterOne = $collector->isDone('2026-12-28 23:59:59');
     $collector->add($start('remind'));
 
-    expect([$afterOne, $collector->isDone('2026-12-29'), $collector->isDone('2026-12-28')])->toBe([false, false, true]);
+    expect([$afterOne, $collector->isDone('2026-12-29 00:00:00'), $collector->isDone('2026-12-28 23:59:59')])->toBe([false, false, true]);
 });

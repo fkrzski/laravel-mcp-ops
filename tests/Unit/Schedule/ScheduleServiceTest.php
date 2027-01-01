@@ -290,8 +290,7 @@ describe('records of the run recorder', function (): void {
             ->and(scheduleRuns($withPeriod))->toEqual(scheduleRuns($schedule))
             ->and($withPeriod->tasks[0]->history)->toEqual(new RunHistoryDto(0, 0, 0, 0, null, null, null))
             ->and([$schedule->meta->from, $schedule->meta->until, $schedule->tasks[0]->history])->toBe([null, null, null])
-            ->and([$withPeriod->meta->from, $withPeriod->meta->until])->toBe(['2026-11-04', '2026-11-04'])
-            ->and(readSchedule($this->logDirectory, 'schedule-runs', period: LogPeriod::wholeLog())->meta->from)->toBeNull();
+            ->and([$withPeriod->meta->from, $withPeriod->meta->until])->toBe(['2026-11-04', '2026-11-04']);
     });
 
     it('stops reading once every task was found and the period was read', function (?string $from, int $runs, bool $incomplete): void {

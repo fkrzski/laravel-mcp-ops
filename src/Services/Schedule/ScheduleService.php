@@ -77,8 +77,8 @@ final readonly class ScheduleService
                 ...$this->logRedactionService->maskMeta(),
                 source: $read->source,
                 timezone: date_default_timezone_get(),
-                from: $recorded ? $period?->from?->toDateString() : null,
-                until: $recorded ? $period?->until->toDateString() : null,
+                from: $recorded ? $period?->metaFrom() : null,
+                until: $recorded ? $period?->metaUntil() : null,
                 oldestDay: $read->oldestDay,
                 incomplete: $read->incomplete,
                 readBackTo: $read->readBackTo,
@@ -103,10 +103,10 @@ final readonly class ScheduleService
         $lines = new ScheduleRunCollector($logKeys);
         $records = new ScheduleRecordCollector($logKeys, $period, $this->monologRecordService);
 
-        $read = $this->logReaderService->read($source, LogPeriod::wholeLog(), null, static function (MonologRecordDto|ConsoleLineDto $record) use ($lines, $records): ReadStepEnum {
+        $read = $this->logReaderService->read($source, null, null, static function (MonologRecordDto|ConsoleLineDto $record) use ($lines, $records): ReadStepEnum {
             if ($record instanceof MonologRecordDto) {
                 $records->add($record);
-                $done = $records->isDone($record->day);
+                $done = $records->isDone($record->day.' '.$record->time);
             } else {
                 $lines->add($record);
                 $done = $lines->foundAll();

@@ -9,12 +9,14 @@ use Fkrzski\LaravelMcpOps\Exceptions\Logs\InvalidLogPeriodException;
 
 final readonly class LogPeriod
 {
+    private const string TIME = 'Y-m-d H:i:s';
+
     /**
-     * @param  CarbonImmutable|null  $from  The start of the first day; null reaches back to the oldest day of the source.
-     * @param  CarbonImmutable  $until  The start of the last day, read whole.
+     * @param  CarbonImmutable  $from  The first second.
+     * @param  CarbonImmutable  $until  The last second.
      */
     private function __construct(
-        public ?CarbonImmutable $from,
+        public CarbonImmutable $from,
         public CarbonImmutable $until,
     ) {}
 
@@ -25,8 +27,8 @@ final readonly class LogPeriod
      */
     public static function fromInput(string $from, string $until): self
     {
-        $last = $until === '' ? CarbonImmutable::today() : CarbonImmutable::parse($until);
-        $first = $from === '' ? $last : CarbonImmutable::parse($from);
+        $last = ($until === '' ? CarbonImmutable::today() : CarbonImmutable::parse($until))->endOfDay()->startOfSecond();
+        $first = $from === '' ? $last->startOfDay() : CarbonImmutable::parse($from);
 
         if ($first->isAfter($last)) {
             throw new InvalidLogPeriodException('The period cannot start after it ends.');
@@ -35,9 +37,14 @@ final readonly class LogPeriod
         return new self($first, $last);
     }
 
-    public static function wholeLog(): self
+    /**
+     * Every day a source still holds, up to today; today alone while it tells no oldest day.
+     */
+    public static function wholeLog(?string $oldestDay): self
     {
-        return new self(null, CarbonImmutable::today());
+        $today = CarbonImmutable::today();
+
+        return new self($oldestDay === null ? $today : CarbonImmutable::parse($oldestDay), $today->endOfDay()->startOfSecond());
     }
 
     /**
@@ -51,5 +58,36 @@ final readonly class LogPeriod
             'from' => ['date_format:Y-m-d', 'before_or_equal:today'],
             'until' => ['date_format:Y-m-d', 'before_or_equal:today'],
         ];
+    }
+
+    /**
+     * The first second as the records of a log tell their time, which sorts as text.
+     */
+    public function start(): string
+    {
+        return $this->from->format(self::TIME);
+    }
+
+    /**
+     * The last second as the records of a log tell their time.
+     */
+    public function end(): string
+    {
+        return $this->until->format(self::TIME);
+    }
+
+    public function isWithinOneDay(): bool
+    {
+        return $this->from->isSameDay($this->until);
+    }
+
+    public function metaFrom(): string
+    {
+        return $this->from->toDateString();
+    }
+
+    public function metaUntil(): string
+    {
+        return $this->until->toDateString();
     }
 }

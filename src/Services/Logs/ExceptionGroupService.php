@@ -71,7 +71,7 @@ final readonly class ExceptionGroupService
 
         $result = [];
         $characters = 0;
-        $oneDay = $read->from === $read->until;
+        $oneDay = $query->period->isWithinOneDay();
 
         foreach (array_slice($groups, 0, $query->limit) as $group) {
             $sample = $this->monologRecordService->shorten($group['newest']);
